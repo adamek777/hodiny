@@ -57,3 +57,9 @@ test('a second open copy does not erase shifts', () => {
   assert.throws(() => update(bad, add('c')));
   assert.equal(bad.m[KEY], '{xx');
 });
+
+test('a change not yet backed up stays marked after reload', () => {
+  const s = fake(), d = { ...sample(), unsaved: true };
+  save(s, d);
+  assert.equal(load(s).data.unsaved, true);
+});

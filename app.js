@@ -3,7 +3,7 @@ import { KEY, load, save, update, toBackup, parseBackup } from './store.js';
 
 const MONTHS = ['Leden', 'Únor', 'Březen', 'Duben', 'Květen', 'Červen', 'Červenec', 'Srpen', 'Září', 'Říjen', 'Listopad', 'Prosinec'];
 const $ = id => document.getElementById(id);
-const main = $('main'), dialog = $('dialog');
+const main = $('main'), dialog = $('dialog'), tour = $('tour');
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 const money = x => x.toLocaleString('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Kč';
@@ -53,17 +53,30 @@ const persist = change => attempt(() => update(storage, change));
 
 // pick up what another open copy saved; an open form is left alone
 function refresh() {
-  if (dialog.open || tab === 'settings') return;
+  if (dialog.open || tour.open || tab === 'settings') return;
   ({ data, error } = load(storage));
   render();
 }
 addEventListener('storage', refresh);
 document.addEventListener('visibilitychange', () => document.hidden || refresh());
 
+const TABS = ['shifts', 'year', 'settings'];
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+// from: -1 slides in from the left, 1 from the right
+function slide(from) {
+  // the tour measures positions, so nothing may move under it
+  if (from && !calm.matches && !tour.open) main.animate?.(
+    [{ opacity: 0, transform: `translateX(${from * 32}px)` }, { opacity: 1, transform: 'none' }],
+    { duration: 240, easing: 'ease-out' });
+}
+
 function go(to) {
+  const from = Math.sign(TABS.indexOf(to) - TABS.indexOf(tab));
   tab = to;
   render();
   scrollTo(0, 0);
+  slide(from);
 }
 
 function render() {
@@ -78,9 +91,6 @@ function banners() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (/iPhone|iPad/.test(navigator.userAgent) && !standalone) out.push(h('div', { className: 'card warn' },
     'Na iPhonu nejdřív klepni na Sdílet → Přidat na plochu a zapisuj až v aplikaci z plochy.'));
-  const old = !data.lastBackup || Date.now() - Date.parse(data.lastBackup) > 30 * 864e5;
-  if (tab === 'shifts' && data.shifts.length && old) out.push(h('div', { className: 'card' },
-    'Zálohu už dlouho nemáš. ', h('button', { onclick: backup }, 'Zálohovat')));
   return out;
 }
 
@@ -111,18 +121,35 @@ function summary(m) {
   ];
 }
 
+const AUTO = 'hodiny.autobackup';
+function autoOn() {
+  try { return storage.getItem(AUTO) !== '0'; } catch { return true; }
+}
+// Android saves a download silently; elsewhere the phone asks where to put the file
+function autoBackup() {
+  if (autoOn()) backup(/Android/.test(navigator.userAgent));
+}
+
+// shown only when some change is not in any backup file yet
+function backupButton() {
+  return data.unsaved && h('div', { className: 'backup' },
+    h('button', { className: 'backup-now', disabled: !!error, onclick: () => backup() }, 'Zálohovat'),
+    h('div', { className: 'warn' }, 'Poslední změny ještě nejsou v záloze.'));
+}
+
 function shiftsView() {
   const list = data.shifts.filter(s => s.date.startsWith(month))
     .sort((a, b) => (b.date + b.from).localeCompare(a.date + a.from));
   const picker = input({ type: 'month', value: month, ariaLabel: 'Měsíc', onchange: e => { month = e.target.value || month; render(); } });
   return [
     h('h1', {}, MONTHS[Number(month.slice(5)) - 1] + ' ' + month.slice(0, 4)),
-    h('div', { className: 'cols' },
+    h('div', { className: 'cols month' },
       h('button', { ariaLabel: 'Předchozí měsíc', onclick: () => step(-1) }, '‹'),
       picker,
       h('button', { ariaLabel: 'Další měsíc', onclick: () => step(1) }, '›')),
     summary(calcMonth(data.shifts, month, data.settings)),
-    h('button', { className: 'primary', disabled: !!error, onclick: () => editShift() }, '+ Přidat směnu'),
+    h('button', { className: 'primary add', disabled: !!error, onclick: () => editShift() }, '+ Přidat směnu'),
+    backupButton(),
     h('h2', {}, 'Směny'),
     list.length ? list.map(shiftItem) : h('p', { className: 'muted' }, 'Tento měsíc zatím nic.'),
   ];
@@ -133,6 +160,7 @@ function step(n) {
   d.setUTCMonth(d.getUTCMonth() + n);
   month = d.toISOString().slice(0, 7);
   render();
+  slide(n);
 }
 
 function shiftItem(s) {
@@ -163,16 +191,18 @@ function editShift(old) {
     if (!(tipValue >= 0)) return problem.textContent = 'Spropitné musí být číslo.';
     const shift = { id: old?.id ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       date: date.value, from: from.value.slice(0, 5), to: to.value.slice(0, 5), tip: tipValue, holiday: holiday.checked, note: note.value.trim() };
-    if (!persist(d => ({ ...d, shifts: [...d.shifts.filter(s => s.id !== shift.id), shift] }))) return;
+    if (!persist(d => ({ ...d, unsaved: true, shifts: [...d.shifts.filter(s => s.id !== shift.id), shift] }))) return;
     month = shift.date.slice(0, 7);
     dialog.close();
     render();
+    autoBackup();
   };
   const remove = () => {
     if (!confirm('Smazat tuhle směnu?')) return;
-    if (!persist(d => ({ ...d, shifts: d.shifts.filter(s => s.id !== old.id) }))) return;
+    if (!persist(d => ({ ...d, unsaved: true, shifts: d.shifts.filter(s => s.id !== old.id) }))) return;
     dialog.close();
     render();
+    autoBackup();
   };
 
   dialog.replaceChildren(
@@ -245,6 +275,8 @@ function settingsView() {
   if (!s.rates.length) rates.add(today().slice(0, 4) + '-01-01');
   const limits = table(s.limits.map(l => [String(l.fromYear), show(l.limit)]), 'Od roku', 'Limit (Kč/měsíc)', v => input({ inputMode: 'numeric', value: v }));
 
+  rates.box.className = 'rates';
+
   const problem = h('p', { className: 'warn', role: 'alert' });
   const submit = () => {
     const next = { ...s, nightFrom: nightFrom.value, nightTo: nightTo.value, declaration: declaration.checked };
@@ -262,6 +294,7 @@ function settingsView() {
     if (persist(d => ({ ...d, settings: next }))) go('shifts');
   };
 
+  const auto = input({ type: 'checkbox', checked: autoOn(), onchange: e => { try { storage.setItem(AUTO, e.target.checked ? '1' : '0'); } catch {} } });
   const file = input({ type: 'file', accept: '.json,.txt,application/json,text/plain', hidden: true, onchange: restore });
   const theme = h('select', { onchange: e => setTheme(e.target.value) },
     [['', 'Podle telefonu'], ['light', 'Světlý'], ['dark', 'Tmavý']].map(([value, label]) => h('option', { value }, label)));
@@ -283,10 +316,12 @@ function settingsView() {
     limits.box,
     h('button', { onclick: () => limits.add() }, '+ Nový limit'),
     problem,
-    h('button', { className: 'primary', disabled: !!error, onclick: submit }, 'Uložit nastavení'),
+    h('button', { className: 'primary save', disabled: !!error, onclick: submit }, 'Uložit nastavení'),
     h('h2', {}, 'Záloha'),
-    h('p', { className: 'muted' }, 'Zápisy jsou jen v tomhle telefonu. Zálohu si občas ulož jinam.'),
-    h('div', { className: 'cols' },
+    h('p', { className: 'muted' }, 'Zápisy jsou jen v tomhle telefonu. Soubor se zálohou si nahraješ na novém telefonu přes „Obnovit ze zálohy“.'),
+    h('label', { className: 'check' }, auto, 'Po uložení směny vytvořit zálohu sama'),
+    data.lastBackup && h('p', { className: 'muted' }, 'Poslední záloha ' + new Date(data.lastBackup).toLocaleDateString('cs-CZ')),
+    h('div', { className: 'cols backup-box' },
       h('button', { disabled: !!error, onclick: backup }, 'Zálohovat'),
       h('button', { onclick: () => file.click() }, 'Obnovit ze zálohy')),
     file,
@@ -294,31 +329,71 @@ function settingsView() {
 }
 
 const SEEN = 'hodiny.tutorial';
+// tab to show, element to point at, title, text
 const STEPS = [
-  ['Vítej v Hodinách', 'Zapíšeš si směny a aplikace spočítá hrubou a čistou mzdu. Všechno zůstává jen ve tvém telefonu.'],
-  ['Dej si ji na plochu', 'iPhone: v Safari klepni na Sdílet → Přidat na plochu. Android: v Chromu klepni na ⋮ → Přidat na plochu. Zapisuj pak už jen v aplikaci z plochy.'],
-  ['Nejdřív Nastavení', 'Vyplň hodinovou mzdu a od kdy platí. Zkontroluj příplatky, příspěvek a prohlášení k dani, potom klepni na Uložit nastavení.'],
-  ['Zapisování směn', 'Na záložce Směny klepni na „+ Přidat směnu“ a vyplň datum, od a do. Klepnutím na směnu ji upravíš nebo smažeš. Šipkami přepínáš měsíce.'],
-  ['Zálohuj', 'Dole v Nastavení je tlačítko Zálohovat. Soubor si ulož mimo telefon. Když o data přijdeš, načteš ho přes Obnovit ze zálohy.'],
+  [null, null, 'Vítej v Hodinách', 'Zapíšeš si směny a aplikace spočítá hrubou a čistou mzdu. Všechno zůstává jen ve tvém telefonu.'],
+  [null, null, 'Dej si ji na plochu', 'iPhone: v Safari klepni na Sdílet → Přidat na plochu. Android: v Chromu klepni na ⋮ → Přidat na plochu. Zapisuj pak už jen v aplikaci z plochy.'],
+  ['settings', '.rates', 'Tvoje mzda', 'Sem napiš hodinovou mzdu a od kdy platí. Když ti přidají, klepni na „+ Nová sazba“.'],
+  ['settings', '.save', 'Ulož nastavení', 'Nad tímhle tlačítkem zkontroluj příplatky, příspěvek a prohlášení k dani. Potom ho zmáčkni.'],
+  ['shifts', '.add', 'Nová směna', 'Tady zapíšeš datum, od a do. Klepnutím na zapsanou směnu ji upravíš nebo smažeš.'],
+  ['shifts', '.hero', 'Kolik máš', 'Čistě celkem za vybraný měsíc. Proužek ukazuje, jak blízko jsi limitu DPP.'],
+  ['shifts', '.month', 'Měsíce', 'Šipkami listuješ po měsících, nebo měsíc vybereš uprostřed.'],
+  ['settings', '.backup-box', 'Záloha', 'Po uložení směny se soubor se zálohou vytvoří sám. Na iPhonu v nabídce klepni na „Uložit do Souborů“. Na novém telefonu ho načteš přes „Obnovit ze zálohy“.'],
+  ['shifts', '[data-tab=year]', 'Přehled', 'Součet za celý rok a za jednotlivé měsíce.'],
+  ['shifts', '[data-tab=settings]', 'Nastavení', 'Mzda, vzhled, obnovení ze zálohy a tenhle návod znovu.'],
 ];
 
+let spot, bubble, tourStep = 0;
+
 function tutorial(i = 0) {
-  const [title, text] = STEPS[i];
+  tourStep = i;
+  const [to, selector, title, text] = STEPS[i];
   const last = i === STEPS.length - 1;
-  dialog.replaceChildren(
-    h('p', { className: 'muted' }, `${i + 1} z ${STEPS.length}`),
+  if (!tour.open) {
+    spot = h('div', { className: 'spot' });
+    bubble = h('div', { className: 'bubble' });
+    tour.replaceChildren(spot, bubble);
+    tour.showModal();
+    // closing in any way (also the Android back button) counts as seen
+    tour.addEventListener('close', () => {
+      try { storage.setItem(SEEN, '1'); } catch {}
+      go(data.settings.rates.length ? 'shifts' : 'settings');
+    }, { once: true });
+  }
+  if (to && to !== tab) go(to);
+  bubble.replaceChildren(...[
+    h('div', { className: 'arrow' }),
+    h('div', { className: 'muted' }, `${i + 1} z ${STEPS.length}`),
     h('h1', {}, title),
     h('p', {}, text),
-    h('button', { className: 'primary', onclick: () => (last ? dialog.close() : tutorial(i + 1)) }, last ? 'Začít' : 'Další'),
+    h('button', { className: 'primary', onclick: () => (last ? tour.close() : tutorial(i + 1)) }, last ? 'Začít' : 'Další'),
     h('div', { className: 'cols' },
       [i > 0 && h('button', { onclick: () => tutorial(i - 1) }, 'Zpět'),
-      !last && h('button', { onclick: () => dialog.close() }, 'Přeskočit návod')].filter(Boolean)));
-  if (!dialog.open) {
-    dialog.showModal();
-    // closing in any way (also the Android back button) counts as seen
-    dialog.addEventListener('close', () => { try { storage.setItem(SEEN, '1'); } catch {} }, { once: true });
+      !last && h('button', { onclick: () => tour.close() }, 'Přeskočit návod')].filter(Boolean))]);
+  point(selector);
+}
+
+// lights up the element and puts the bubble with an arrow next to it
+function point(selector) {
+  const target = selector && document.querySelector(selector);
+  const arrow = bubble.firstElementChild;
+  target?.scrollIntoView({ block: 'center' });
+  const r = target?.getBoundingClientRect();
+  const pad = 6, gap = 18, height = bubble.offsetHeight;
+  spot.classList.toggle('none', !r);
+  Object.assign(spot.style, r
+    ? { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px' }
+    : { left: '50%', top: '50%', width: '0px', height: '0px' });
+  const below = r && r.bottom + gap + height <= innerHeight;
+  const top = !r ? (innerHeight - height) / 2 : below ? r.bottom + gap : Math.max(8, r.top - gap - height);
+  bubble.style.top = top + 'px';
+  arrow.className = 'arrow' + (!r ? ' hidden' : below ? ' up' : ' down');
+  if (r) {
+    const box = bubble.getBoundingClientRect();
+    arrow.style.left = Math.min(box.width - 32, Math.max(16, r.left + r.width / 2 - box.left - 8)) + 'px';
   }
 }
+addEventListener('resize', () => tour.open && point(STEPS[tourStep][1]));
 
 function download(text, name) {
   const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: name });
@@ -326,20 +401,20 @@ function download(text, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-async function backup() {
+async function backup(silent = false) {
   const stamp = new Date().toISOString();
-  const stamped = { ...data, lastBackup: stamp };
+  const stamped = { ...data, lastBackup: stamp, unsaved: false };
   // Android refuses to share .json files
   const name = `hodiny-zaloha-${today()}.txt`;
   const share = { files: [new File([toBackup(stamped)], name, { type: 'text/plain' })] };
   // the share sheet is for phones; a home-screen app on iPhone cannot always download
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.(share)) {
+  if (!silent && matchMedia('(pointer: coarse)').matches && navigator.canShare?.(share)) {
     try { await navigator.share(share); } catch (e) {
       if (e.name === 'AbortError') return;
       download(toBackup(stamped), name);
     }
   } else download(toBackup(stamped), name);
-  if (persist(d => ({ ...d, lastBackup: stamp }))) render();
+  if (persist(d => ({ ...d, lastBackup: stamp, unsaved: false }))) render();
 }
 
 async function restore(event) {

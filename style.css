@@ -77,3 +77,23 @@ dialog::backdrop { background: #0008; }
 .tile { margin: 0; padding: 10px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .tile b { font-size: .95rem; }
 .credit { margin-top: 24px; text-align: center; color: var(--muted); font-size: .8rem; opacity: .8; }
+.backup { text-align: center; margin-top: 10px; }
+.backup button { width: 100%; border-radius: 999px; color: var(--accent); font-weight: 600; margin-bottom: 4px; }
+html { overflow-x: hidden; }
+button:active { transform: scale(.97); }
+dialog[open]:not(#tour) { animation: pop .2s ease-out; }
+@keyframes pop { from { opacity: 0; transform: translateY(16px); } }
+#tour { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; overflow: hidden; }
+#tour::backdrop { background: transparent; }
+.spot { position: fixed; border-radius: 16px; outline: 3px solid #b8f06a; box-shadow: 0 0 0 200vmax #000b; transition: all .25s ease; }
+.spot.none { outline: 0; }
+.bubble { position: fixed; left: 12px; right: 12px; max-width: 360px; margin: 0 auto; background: var(--card); border-radius: 18px; padding: 14px 16px; transition: top .25s ease; }
+.bubble h1 { margin: 4px 0 6px; }
+.bubble p { margin: 0 0 12px; }
+.bubble .cols { margin-top: 8px; }
+.bubble .cols > button { flex: 1; margin: 0; }
+.arrow { position: absolute; width: 16px; height: 16px; background: var(--card); transform: rotate(45deg); }
+.arrow.up { top: -8px; }
+.arrow.down { bottom: -8px; }
+.arrow.hidden { display: none; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
