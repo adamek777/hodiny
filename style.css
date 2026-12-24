@@ -123,3 +123,5 @@ dialog .cols > button { flex: 1; margin: 0; }
 }
 .cols.pick { margin-bottom: 10px; }
 .pick > button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.install { border-color: var(--accent); }
+.install p { margin: 4px 0 10px; }

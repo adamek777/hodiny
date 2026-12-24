@@ -235,10 +235,21 @@ function banners() {
   const out = [];
   if (error) out.push(h('div', { className: 'card warn' }, error + ' Obnov data ze zálohy v Nastavení.',
     h('button', { onclick: () => download(storage.getItem(KEY) ?? '', 'hodiny-poskozena-data.json') }, 'Stáhnout poškozená data')));
+  // on a phone, until the app is on the home screen or the card is closed
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  if (/iPhone|iPad/.test(navigator.userAgent) && !standalone) out.push(h('div', { className: 'card warn' },
-    'Na iPhonu nejdřív klepni na Sdílet → Přidat na plochu a zapisuj až v aplikaci z plochy.'));
+  if (!standalone && matchMedia('(pointer: coarse)').matches && !installClosed()) {
+    out.push(h('div', { className: 'card install' },
+      h('b', {}, 'Dej si aplikaci na plochu'),
+      h('p', { className: 'muted' }, 'Udělej to dřív, než začneš zapisovat.'),
+      installStep(),
+      h('button', { onclick: () => { try { storage.setItem(INSTALL, '1'); } catch {} render(); } }, 'Zavřít')));
+  }
   return out;
+}
+
+const INSTALL = 'hodiny.install';
+function installClosed() {
+  try { return !!storage.getItem(INSTALL); } catch { return false; }
 }
 
 function summary(m) {
@@ -504,13 +515,13 @@ function installStep() {
   const chat = ' Když ses sem dostal z Messengeru nebo Instagramu, otevři odkaz nejdřív v ';
   const ways = {
     iPhone: 'V Safari klepni na Sdílet (čtvereček se šipkou) a vyber „Přidat na plochu“. Pak ji otevírej jen z té ikony.' + chat + 'Safari.',
-    Android: 'V Chromu klepni na ⋮ a vyber „Přidat na plochu“ nebo „Nainstalovat aplikaci“. Pak ji otevírej jen z té ikony.' + chat + 'Chromu.',
+    'Android / Samsung': 'V Chromu klepni vpravo nahoře na ⋮ a vyber „Přidat na plochu“ nebo „Nainstalovat aplikaci“. V internetu od Samsungu klepni na ≡ → „Přidat stránku do“ → „Domovská obrazovka“. Pak ji otevírej jen z té ikony.' + chat + 'Chromu.',
   };
   const how = h('p', {});
   const buttons = Object.keys(ways).map(phone => h('button', { onclick: () => {
     how.textContent = ways[phone];
     for (const b of buttons) b.ariaPressed = String(b.textContent === phone);
-    point(null); // the bubble grew, so place it again
+    if (how.closest('.bubble')) point(null); // the bubble grew, so place it again
   } }, phone));
   return [h('p', {}, 'Jaký máš telefon?'), h('div', { className: 'cols pick' }, buttons), how];
 }
