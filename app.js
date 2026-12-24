@@ -250,7 +250,7 @@ function autoBackup() {
 // shown only when some change is not in any backup file yet
 function backupButton() {
   return data.unsaved && !inCloud() && h('div', { className: 'backup' },
-    h('button', { className: 'backup-now', disabled: !!error, onclick: () => backup() }, 'Zálohovat'),
+    h('button', { className: 'backup-now', disabled: !!error, onclick: () => backup() }, 'Stáhnout zálohu'),
     h('div', { className: 'warn' }, 'Poslední změny ještě nejsou v záloze.'));
 }
 
@@ -444,7 +444,7 @@ function settingsView() {
     h('label', { className: 'check' }, auto, 'Bez účtu: po uložení směny vytvořit zálohu sama'),
     data.lastBackup && h('p', { className: 'muted' }, 'Poslední záloha ' + new Date(data.lastBackup).toLocaleDateString('cs-CZ')),
     h('div', { className: 'cols backup-box' },
-      h('button', { disabled: !!error, onclick: () => backup() }, 'Zálohovat'),
+      h('button', { disabled: !!error, onclick: () => backup() }, 'Stáhnout zálohu'),
       h('button', { onclick: () => file.click() }, 'Obnovit ze zálohy')),
     file,
   ];
