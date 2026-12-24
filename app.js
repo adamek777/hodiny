@@ -22,7 +22,10 @@ function h(tag, props = {}, ...children) {
   return el;
 }
 const row = (label, value, cls = '') => h('div', { className: 'row ' + cls }, h('span', {}, label), h('span', {}, value));
-const field = (label, input) => h('label', {}, label, input);
+const field = (label, input, hint) => h('label', {}, label, input, hint && h('small', {}, hint));
+// a titled part of the settings; its description shows even while it is closed
+const section = (title, about, open, ...content) => h('details', { className: 'card section', open },
+  h('summary', {}, h('b', {}, title), h('div', { className: 'muted' }, about)), ...content);
 const input = (props) => h('input', props);
 
 let storage;
@@ -389,21 +392,25 @@ function settingsView() {
   const insured = input({ type: 'checkbox', checked: s.insured });
   const limits = table(s.limits.map(l => [String(l.fromYear), show(l.limit)]), 'Od roku', 'Limit (Kč/měsíc)', v => input({ inputMode: 'numeric', value: v }));
 
-  const advanced = h('details', { className: 'card' },
-    h('summary', {}, 'Pokročilé: příplatky, pauza, daně'),
-    ['contribution', 'weekend', 'holiday', 'night'].map(k => field(numbers[k][0], inputs[k])),
-    h('div', { className: 'cols' }, field('Noční od', nightFrom), field('Noční do', nightTo)),
-    ['breakHours', 'breakMin', 'taxRate', 'discount', 'social', 'health'].map(k => field(numbers[k][0], inputs[k])),
-    h('h2', {}, 'Limity DPP'),
-    limits.box,
-    h('button', { onclick: () => limits.add() }, '+ Nový limit'));
-
+  const HINTS = {
+    contribution: 'Peníze navíc za hodinu, které se nedaní, třeba na jídlo. Když nic nedostáváš, nech 0.',
+    weekend: 'O kolik víc dostaneš za sobotu a neděli.',
+    holiday: 'O kolik víc dostaneš za státní svátek. Svátky aplikace pozná sama.',
+    night: 'O kolik víc dostaneš za hodiny v noční době.',
+    breakHours: 'Delší směně se odečte neplacená pauza.',
+    breakMin: 'Kolik minut se odečte. Když se pauza neodečítá, dej 0.',
+    taxRate: 'Běžně 15 %.',
+    discount: 'Odečte se od daně, jen s podepsaným prohlášením.',
+    social: 'Kolik se ti strhává z hrubé mzdy. Běžně 7,1 %.',
+    health: 'Kolik se ti strhává z hrubé mzdy. Běžně 4,5 %.',
+  };
+  const number = k => field(numbers[k][0], inputs[k], HINTS[k]);
   const problem = h('p', { className: 'warn', role: 'alert' });
   const submit = () => {
     const next = { ...s, nightFrom: nightFrom.value, nightTo: nightTo.value, declaration: declaration.checked, insured: insured.checked };
     for (const [key, [label, scale]] of Object.entries(numbers)) {
       const n = parseNum(inputs[key].value);
-      if (!(n >= 0)) return advanced.open = true, problem.textContent = 'Zkontroluj pole: ' + label;
+      if (!(n >= 0)) return inputs[key].closest('details').open = true, problem.textContent = 'Zkontroluj pole: ' + label;
       if (key === 'breakHours') next.breakAfterMin = n * 60;
       else next[key] = n / scale;
     }
@@ -425,24 +432,37 @@ function settingsView() {
 
   return [
     h('h1', {}, 'Nastavení'),
-    field('Vzhled', theme),
-    h('button', { onclick: () => tutorial() }, 'Ukázat návod'),
-    h('h2', {}, 'Smlouva a mzda'), rates,
-    h('button', { onclick: () => addRate() }, '+ Změna smlouvy nebo mzdy'),
-    h('label', { className: 'check' }, declaration, 'Mám podepsané prohlášení k dani'),
-    h('label', { className: 'check' }, insured, 'Jsem student do 26 let nebo za mě pojištění platí stát'),
-    advanced,
+    h('p', { className: 'muted' }, 'Na začátek stačí první dvě části. Zbytek je předvyplněný a upravíš ho, jen když to máš v práci jinak.'),
+    section('Smlouva a mzda', 'Jak jsi zaměstnaný a kolik bereš.', true,
+      rates,
+      h('button', { onclick: () => addRate() }, '+ Změna smlouvy nebo mzdy'),
+      h('p', { className: 'muted' }, 'Když ti přidají nebo změníš smlouvu, přidej nový řádek. Staré měsíce zůstanou, jak byly.')),
+    section('O tobě', 'Má vliv na daň a pojištění.', true,
+      h('label', { className: 'check' }, declaration, 'Mám podepsané prohlášení k dani'),
+      h('label', { className: 'check' }, insured, 'Jsem student do 26 let nebo za mě pojištění platí stát')),
+    section('Příplatky', 'Víkend, svátek, noc a příspěvek na jídlo.', false,
+      ['weekend', 'holiday', 'night', 'contribution'].map(number)),
+    section('Pauza a noční doba', 'Kdy se odečítá pauza a od kdy do kdy je noc.', false,
+      number('breakHours'), number('breakMin'),
+      h('div', { className: 'cols' }, field('Noční od', nightFrom), field('Noční do', nightTo))),
+    section('Daně a odvody', 'Sazby a limity podle zákona. Obvykle není potřeba měnit.', false,
+      ['taxRate', 'discount', 'social', 'health'].map(number),
+      h('p', { className: 'muted' }, 'Od jaké částky měsíčně se u DPP platí odvody:'),
+      limits.box,
+      h('button', { onclick: () => limits.add() }, '+ Nový limit')),
     problem,
     h('button', { className: 'primary save', disabled: !!error, onclick: submit }, 'Uložit nastavení'),
-    h('h2', {}, 'Účet a propojení'),
-    account,
-    h('h2', {}, 'Záloha'),
-    h('p', { className: 'muted' }, 'Bez účtu jsou zápisy jen v tomhle zařízení. Soubor se zálohou nahraješ na novém telefonu přes „Obnovit ze zálohy“.'),
-    data.lastBackup && h('p', { className: 'muted' }, 'Poslední záloha ' + new Date(data.lastBackup).toLocaleDateString('cs-CZ')),
-    h('div', { className: 'cols backup-box' },
-      h('button', { disabled: !!error, onclick: () => backup() }, 'Stáhnout zálohu'),
-      h('button', { onclick: () => file.click() }, 'Obnovit ze zálohy')),
-    file,
+    h('h2', {}, 'Ostatní'),
+    section('Účet a propojení', 'Stejná data v telefonu i v počítači.', !user, account),
+    section('Záloha', 'Uložit nebo načíst všechna data ze souboru.', false,
+      data.lastBackup && h('p', { className: 'muted' }, 'Poslední záloha ' + new Date(data.lastBackup).toLocaleDateString('cs-CZ')),
+      h('div', { className: 'cols backup-box' },
+        h('button', { disabled: !!error, onclick: () => backup() }, 'Stáhnout zálohu'),
+        h('button', { onclick: () => file.click() }, 'Obnovit ze zálohy')),
+      file),
+    section('Vzhled a návod', 'Světlý nebo tmavý režim, průvodce aplikací.', false,
+      field('Vzhled', theme),
+      h('button', { onclick: () => tutorial() }, 'Ukázat návod')),
   ];
 }
 
@@ -452,7 +472,7 @@ const STEPS = [
   [null, null, 'Vítej v Hodinách', 'Zapíšeš si směny a aplikace spočítá hrubou a čistou mzdu. Zápisy zůstávají v telefonu. Když si v Nastavení založíš účet, budou i v počítači.'],
   [null, null, 'Dej si ji na plochu', 'iPhone: v Safari klepni na Sdílet → Přidat na plochu. Android: v Chromu klepni na ⋮ → Přidat na plochu. Zapisuj pak už jen v aplikaci z plochy.'],
   ['settings', '.rates', 'Smlouva a mzda', 'Vyber typ smlouvy, napiš částku a od kdy platí. Když se to změní, přidej nový řádek.'],
-  ['settings', '.save', 'Ulož nastavení', 'Zaškrtni, co pro tebe platí. Příplatky a příspěvek najdeš pod „Pokročilé“. Potom klepni sem.'],
+  ['settings', '.save', 'Ulož nastavení', 'Zaškrtni, co pro tebe platí. Příplatky a příspěvek jsou v části „Příplatky“. Potom klepni sem.'],
   ['shifts', '.add', 'Nová směna', 'Tady zapíšeš datum, od a do. Klepnutím na zapsanou směnu ji upravíš nebo smažeš.'],
   ['shifts', '.hero', 'Kolik máš', 'Čistě celkem za vybraný měsíc. Proužek ukazuje, jak blízko jsi limitu u dohody.'],
   ['shifts', '.month', 'Měsíce', 'Šipkami listuješ po měsících, nebo měsíc vybereš uprostřed.'],
@@ -495,7 +515,10 @@ function tutorial(i = 0) {
 function point(selector) {
   const target = selector && document.querySelector(selector);
   const arrow = bubble.firstElementChild;
-  target?.scrollIntoView({ block: 'center' });
+  const part = target?.closest('details');
+  if (part) part.open = true;
+  // a tall target goes to the top, so the bubble fits under it
+  target?.scrollIntoView({ block: target.offsetHeight > innerHeight / 5 ? 'start' : 'center' });
   const r = target?.getBoundingClientRect();
   const pad = 6, gap = 18, height = bubble.offsetHeight;
   spot.classList.toggle('none', !r);

@@ -97,3 +97,15 @@ dialog[open]:not(#tour) { animation: pop .2s ease-out; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .account-more > button { flex: 1; margin: 8px 0 0; }
 details.card label { margin-top: 10px; }
+.section { padding: 0 14px; }
+.section > summary { padding: 12px 0; color: var(--text); list-style: none; position: relative; padding-right: 24px; }
+.section > summary::-webkit-details-marker { display: none; }
+.section > summary::after { content: '▾'; position: absolute; right: 0; top: 14px; color: var(--muted); }
+.section[open] > summary::after { content: '▴'; }
+.section[open] { padding-bottom: 12px; }
+small { display: block; margin-top: 4px; font-size: .8rem; color: var(--muted); }
+.rates .card { padding: 10px 8px; }
+.rates .cols { gap: 6px; }
+.rates input { padding: 8px 6px; }
+.rates .cols > button { padding: 8px 10px; }
+.rates { scroll-margin-top: 12px; }
