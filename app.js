@@ -513,7 +513,7 @@ const SEEN = 'hodiny.tutorial';
 function installStep() {
   const ways = {
     iOS: 'Klepni na Sdílet (čtvereček se šipkou nahoru): v Chromu je nahoře vedle adresy, v Safari dole, případně pod ⋯. Potom klepni na „View More“ (Zobrazit více), sjeď dolů a vyber „Přidat na plochu“.',
-    Android: 'V Chromu klepni vpravo nahoře na ⋮ a vyber „Přidat na plochu“.',
+    Android: 'V Chromu klepni vpravo nahoře na ⋮, v nabídce sjeď níž a vyber „Přidat na plochu“ (někdy „Nainstalovat aplikaci“).',
   };
   const how = h('p', {});
   const buttons = Object.keys(ways).map(phone => h('button', { onclick: () => {
