@@ -512,7 +512,7 @@ const SEEN = 'hodiny.tutorial';
 // the user picks their phone and sees only that way
 function installStep() {
   const ways = {
-    iOS: 'V Safari klepni na Sdílet (čtvereček se šipkou) a vyber „Přidat na plochu“.',
+    iOS: 'Klepni na Sdílet (čtvereček se šipkou nahoru): v Chromu je nahoře vedle adresy, v Safari dole, případně pod ⋯. Potom klepni na „View More“ (Zobrazit více), sjeď dolů a vyber „Přidat na plochu“.',
     Android: 'V Chromu klepni vpravo nahoře na ⋮ a vyber „Přidat na plochu“.',
   };
   const how = h('p', {});
