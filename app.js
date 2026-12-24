@@ -241,13 +241,15 @@ function autoOn() {
   try { return storage.getItem(AUTO) !== '0'; } catch { return true; }
 }
 // Android saves a download silently; elsewhere the phone asks where to put the file
+// with an account the cloud keeps the copy; offline it is sent later
+const inCloud = () => linkedBefore() && (cloudState !== 'ready' || !!user);
 function autoBackup() {
-  if (autoOn()) backup(/Android/.test(navigator.userAgent));
+  if (autoOn() && !inCloud()) backup(/Android/.test(navigator.userAgent));
 }
 
 // shown only when some change is not in any backup file yet
 function backupButton() {
-  return data.unsaved && h('div', { className: 'backup' },
+  return data.unsaved && !inCloud() && h('div', { className: 'backup' },
     h('button', { className: 'backup-now', disabled: !!error, onclick: () => backup() }, 'Zálohovat'),
     h('div', { className: 'warn' }, 'Poslední změny ještě nejsou v záloze.'));
 }
@@ -439,7 +441,7 @@ function settingsView() {
     account,
     h('h2', {}, 'Záloha'),
     h('p', { className: 'muted' }, 'Bez účtu jsou zápisy jen v tomhle zařízení. Soubor se zálohou nahraješ na novém telefonu přes „Obnovit ze zálohy“.'),
-    h('label', { className: 'check' }, auto, 'Po uložení směny vytvořit zálohu sama'),
+    h('label', { className: 'check' }, auto, 'Bez účtu: po uložení směny vytvořit zálohu sama'),
     data.lastBackup && h('p', { className: 'muted' }, 'Poslední záloha ' + new Date(data.lastBackup).toLocaleDateString('cs-CZ')),
     h('div', { className: 'cols backup-box' },
       h('button', { disabled: !!error, onclick: () => backup() }, 'Zálohovat'),
@@ -458,7 +460,7 @@ const STEPS = [
   ['shifts', '.add', 'Nová směna', 'Tady zapíšeš datum, od a do. Klepnutím na zapsanou směnu ji upravíš nebo smažeš.'],
   ['shifts', '.hero', 'Kolik máš', 'Čistě celkem za vybraný měsíc. Proužek ukazuje, jak blízko jsi limitu DPP.'],
   ['shifts', '.month', 'Měsíce', 'Šipkami listuješ po měsících, nebo měsíc vybereš uprostřed.'],
-  ['settings', '.backup-box', 'Záloha', 'Po uložení směny se soubor se zálohou vytvoří sám. Na iPhonu v nabídce klepni na „Uložit do Souborů“. Na novém telefonu ho načteš přes „Obnovit ze zálohy“.'],
+  ['settings', '.backup-box', 'Záloha', 'Bez účtu se po uložení směny soubor se zálohou vytvoří sám. Na iPhonu v nabídce klepni na „Uložit do Souborů“. Na novém telefonu ho načteš přes „Obnovit ze zálohy“.'],
   ['shifts', '[data-tab=year]', 'Přehled', 'Součet za celý rok a za jednotlivé měsíce.'],
   ['shifts', '[data-tab=settings]', 'Nastavení', 'Mzda, vzhled, účet pro propojení s počítačem, obnovení ze zálohy a tenhle návod znovu.'],
 ];
