@@ -499,10 +499,25 @@ function settingsView() {
 }
 
 const SEEN = 'hodiny.tutorial';
+// the user picks their phone and sees only that way
+function installStep() {
+  const chat = ' Když ses sem dostal z Messengeru nebo Instagramu, otevři odkaz nejdřív v ';
+  const ways = {
+    iPhone: 'V Safari klepni na Sdílet (čtvereček se šipkou) a vyber „Přidat na plochu“. Pak ji otevírej jen z té ikony.' + chat + 'Safari.',
+    Android: 'V Chromu klepni na ⋮ a vyber „Přidat na plochu“ nebo „Nainstalovat aplikaci“. Pak ji otevírej jen z té ikony.' + chat + 'Chromu.',
+  };
+  const how = h('p', {});
+  const buttons = Object.keys(ways).map(phone => h('button', { onclick: () => {
+    how.textContent = ways[phone];
+    for (const b of buttons) b.ariaPressed = String(b.textContent === phone);
+    point(null); // the bubble grew, so place it again
+  } }, phone));
+  return [h('p', {}, 'Jaký máš telefon?'), h('div', { className: 'cols pick' }, buttons), how];
+}
 // tab to show, element to point at, title, text
 const STEPS = [
   [null, null, 'Vítej v Hodinách', 'Zapíšeš si směny a aplikace spočítá hrubou a čistou mzdu. Zápisy zůstávají v telefonu. Když si v Nastavení založíš účet, budou i v počítači.'],
-  [null, null, 'Dej si ji na plochu', 'iPhone: v Safari klepni na Sdílet → Přidat na plochu. Android: v Chromu klepni na ⋮ → Přidat na plochu. Zapisuj pak už jen v aplikaci z plochy.'],
+  [null, null, 'Dej si ji na plochu', installStep],
   ['settings', '.rates label', 'Smlouva a mzda', 'Vyber typ smlouvy, napiš částku a od kdy platí. Když se to změní, přidej nový řádek.'],
   ['settings', '.save', 'Ulož nastavení', 'Zaškrtni, co pro tebe platí. Příplatky a příspěvek jsou v části „Příplatky“. Potom klepni sem.'],
   ['shifts', '.add', 'Nová směna', 'Tady zapíšeš datum, od a do. Klepnutím na zapsanou směnu ji upravíš nebo smažeš.'],
@@ -535,7 +550,7 @@ function tutorial(i = 0) {
     h('div', { className: 'arrow' }),
     h('div', { className: 'muted' }, `${i + 1} z ${STEPS.length}`),
     h('h1', {}, title),
-    h('p', {}, text),
+    ...(typeof text === 'function' ? text() : [h('p', {}, text)]),
     h('button', { className: 'primary', onclick: () => (last ? tour.close() : tutorial(i + 1)) }, last ? 'Začít' : 'Další'),
     h('div', { className: 'cols' },
       [i > 0 && h('button', { onclick: () => tutorial(i - 1) }, 'Zpět'),
