@@ -1,7 +1,7 @@
 import { DEFAULTS } from './calc.js';
 
 export const KEY = 'hodiny.v1';
-export const emptyData = () => ({ version: 1, settings: structuredClone(DEFAULTS), shifts: [], lastBackup: null, unsaved: false, pending: {} });
+export const emptyData = () => ({ version: 1, settings: structuredClone(DEFAULTS), shifts: [], lastBackup: null, pending: {} });
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -30,7 +30,7 @@ export function parseBackup(text) {
   if (d?.version !== 1 || !d.settings || !Array.isArray(d.shifts)) fail();
   const settings = { ...structuredClone(DEFAULTS), ...d.settings };
   if (!validSettings(settings) || !d.shifts.every(validShift)) fail();
-  return { version: 1, settings, shifts: d.shifts, lastBackup: d.lastBackup ?? null, unsaved: d.unsaved === true, pending: cleanPending(d.pending) };
+  return { version: 1, settings, shifts: d.shifts, lastBackup: d.lastBackup ?? null, pending: cleanPending(d.pending) };
 }
 
 export function load(storage) {

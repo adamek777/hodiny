@@ -77,8 +77,6 @@ dialog::backdrop { background: #0008; }
 .tile { margin: 0; padding: 10px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .tile b { font-size: .95rem; }
 .credit { margin-top: 24px; text-align: center; color: var(--muted); font-size: .8rem; opacity: .8; }
-.backup { text-align: center; margin-top: 10px; }
-.backup button { width: 100%; border-radius: 999px; color: var(--accent); font-weight: 600; margin-bottom: 4px; }
 html { overflow-x: hidden; }
 button:active { transform: scale(.97); }
 dialog[open]:not(#tour) { animation: pop .2s ease-out; }

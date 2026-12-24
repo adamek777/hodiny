@@ -236,24 +236,6 @@ function summary(m) {
   ];
 }
 
-const AUTO = 'hodiny.autobackup';
-function autoOn() {
-  try { return storage.getItem(AUTO) !== '0'; } catch { return true; }
-}
-// Android saves a download silently; elsewhere the phone asks where to put the file
-// with an account the cloud keeps the copy; offline it is sent later
-const inCloud = () => linkedBefore() && (cloudState !== 'ready' || !!user);
-function autoBackup() {
-  if (autoOn() && !inCloud()) backup(/Android/.test(navigator.userAgent));
-}
-
-// shown only when some change is not in any backup file yet
-function backupButton() {
-  return data.unsaved && !inCloud() && h('div', { className: 'backup' },
-    h('button', { className: 'backup-now', disabled: !!error, onclick: () => backup() }, 'Stáhnout zálohu'),
-    h('div', { className: 'warn' }, 'Poslední změny ještě nejsou v záloze.'));
-}
-
 function shiftsView() {
   const list = data.shifts.filter(s => s.date.startsWith(month))
     .sort((a, b) => (b.date + b.from).localeCompare(a.date + a.from));
@@ -266,7 +248,6 @@ function shiftsView() {
       h('button', { ariaLabel: 'Další měsíc', onclick: () => step(1) }, '›')),
     summary(calcMonth(data.shifts, month, data.settings)),
     h('button', { className: 'primary add', disabled: !!error, onclick: () => editShift() }, '+ Přidat směnu'),
-    backupButton(),
     h('h2', {}, 'Směny'),
     list.length ? list.map(shiftItem) : h('p', { className: 'muted' }, 'Tento měsíc zatím nic.'),
   ];
@@ -308,18 +289,16 @@ function editShift(old) {
     if (!(tipValue >= 0)) return problem.textContent = 'Spropitné musí být číslo.';
     const shift = { id: old?.id ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       date: date.value, from: from.value.slice(0, 5), to: to.value.slice(0, 5), tip: tipValue, holiday: holiday.checked, note: note.value.trim() };
-    if (!persist(d => ({ ...d, unsaved: true, shifts: [...d.shifts.filter(s => s.id !== shift.id), shift] }))) return;
+    if (!persist(d => ({ ...d, shifts: [...d.shifts.filter(s => s.id !== shift.id), shift] }))) return;
     month = shift.date.slice(0, 7);
     dialog.close();
     render();
-    autoBackup();
   };
   const remove = () => {
     if (!confirm('Smazat tuhle směnu?')) return;
-    if (!persist(d => ({ ...d, unsaved: true, shifts: d.shifts.filter(s => s.id !== old.id) }))) return;
+    if (!persist(d => ({ ...d, shifts: d.shifts.filter(s => s.id !== old.id) }))) return;
     dialog.close();
     render();
-    autoBackup();
   };
 
   dialog.replaceChildren(
@@ -411,7 +390,6 @@ function settingsView() {
     if (persist(d => ({ ...d, settings: next }))) go('shifts');
   };
 
-  const auto = input({ type: 'checkbox', checked: autoOn(), onchange: e => { try { storage.setItem(AUTO, e.target.checked ? '1' : '0'); } catch {} } });
   const file = input({ type: 'file', accept: '.json,.txt,application/json,text/plain', hidden: true, onchange: restore });
   const theme = h('select', { onchange: e => setTheme(e.target.value) },
     [['', 'Podle telefonu'], ['light', 'Světlý'], ['dark', 'Tmavý']].map(([value, label]) => h('option', { value }, label)));
@@ -441,7 +419,6 @@ function settingsView() {
     account,
     h('h2', {}, 'Záloha'),
     h('p', { className: 'muted' }, 'Bez účtu jsou zápisy jen v tomhle zařízení. Soubor se zálohou nahraješ na novém telefonu přes „Obnovit ze zálohy“.'),
-    h('label', { className: 'check' }, auto, 'Bez účtu: po uložení směny vytvořit zálohu sama'),
     data.lastBackup && h('p', { className: 'muted' }, 'Poslední záloha ' + new Date(data.lastBackup).toLocaleDateString('cs-CZ')),
     h('div', { className: 'cols backup-box' },
       h('button', { disabled: !!error, onclick: () => backup() }, 'Stáhnout zálohu'),
@@ -460,7 +437,7 @@ const STEPS = [
   ['shifts', '.add', 'Nová směna', 'Tady zapíšeš datum, od a do. Klepnutím na zapsanou směnu ji upravíš nebo smažeš.'],
   ['shifts', '.hero', 'Kolik máš', 'Čistě celkem za vybraný měsíc. Proužek ukazuje, jak blízko jsi limitu DPP.'],
   ['shifts', '.month', 'Měsíce', 'Šipkami listuješ po měsících, nebo měsíc vybereš uprostřed.'],
-  ['settings', '.backup-box', 'Záloha', 'Bez účtu se po uložení směny soubor se zálohou vytvoří sám. Na iPhonu v nabídce klepni na „Uložit do Souborů“. Na novém telefonu ho načteš přes „Obnovit ze zálohy“.'],
+  ['settings', '.backup-box', 'Záloha', 'Když chceš, stáhni si tady zálohu všech dat. Zpátky ji načteš přes „Obnovit ze zálohy“.'],
   ['shifts', '[data-tab=year]', 'Přehled', 'Součet za celý rok a za jednotlivé měsíce.'],
   ['shifts', '[data-tab=settings]', 'Nastavení', 'Mzda, vzhled, účet pro propojení s počítačem, obnovení ze zálohy a tenhle návod znovu.'],
 ];
@@ -523,20 +500,20 @@ function download(text, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-async function backup(silent = false) {
+async function backup() {
   const stamp = new Date().toISOString();
-  const stamped = { ...data, lastBackup: stamp, unsaved: false };
+  const stamped = { ...data, lastBackup: stamp };
   // Android refuses to share .json files
   const name = `hodiny-zaloha-${today()}.txt`;
   const share = { files: [new File([toBackup(stamped)], name, { type: 'text/plain' })] };
   // the share sheet is for phones; a home-screen app on iPhone cannot always download
-  if (!silent && matchMedia('(pointer: coarse)').matches && navigator.canShare?.(share)) {
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.(share)) {
     try { await navigator.share(share); } catch (e) {
       if (e.name === 'AbortError') return;
       download(toBackup(stamped), name);
     }
   } else download(toBackup(stamped), name);
-  if (persist(d => ({ ...d, lastBackup: stamp, unsaved: false }))) render();
+  if (persist(d => ({ ...d, lastBackup: stamp }))) render();
 }
 
 async function restore(event) {
