@@ -530,6 +530,7 @@ const STEPS = [
   [null, null, 'Dej si ji na plochu', installStep],
   ['settings', '.rates label', 'Vyplň svou smlouvu', 'Musíš tady vybrat SVŮJ typ smlouvy, napsat svou mzdu a od kdy platí. Jinak ti výplatu nespočítá správně.'],
   ['settings', '.save', 'Zkontroluj a ulož', 'Zaškrtni, co pro tebe platí (prohlášení k dani, student). V části „Příplatky“ nastav, co dostáváš ty. Potom klepni sem.'],
+  ['settings', '#account', 'Přihlas se, ať o nic nepřijdeš', 'Doporučuju založit si účet. Bez něj jsou směny jen v telefonu a ztratí se s ním. S účtem je uvidíš i na počítači. Dej si nové heslo.'],
   ['shifts', '.add', 'Nová směna', 'Tady zapíšeš datum, od a do. Klepnutím na zapsanou směnu ji upravíš nebo smažeš.'],
   ['shifts', '.hero', 'Kolik máš', 'Čistě celkem za vybraný měsíc. Proužek ukazuje, jak blízko jsi limitu u dohody.'],
   ['shifts', '.month', 'Měsíce', 'Šipkami listuješ po měsících, nebo měsíc vybereš uprostřed.'],
