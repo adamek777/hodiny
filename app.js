@@ -41,8 +41,21 @@ const input = (props) => h('input', props);
 let storage;
 try { storage = window.localStorage; } catch { storage = { getItem: () => { throw new Error(); }, setItem: () => { throw new Error(); } }; }
 let { data, error } = load(storage);
-let month = today().slice(0, 7);
-let tab = data.settings.rates.length ? 'shifts' : 'settings';
+// where the user was and what they used last, kept on this device only
+const UI = 'hodiny.ui';
+function ui() {
+  try { return JSON.parse(storage.getItem(UI)) ?? {}; } catch { return {}; }
+}
+function remember(values) {
+  try { storage.setItem(UI, JSON.stringify({ ...ui(), ...values })); } catch {}
+}
+const last = ui();
+// another month only until tomorrow, so the app never greets you with an old one
+let month = last.day === today() && /^\d{4}-\d{2}$/.test(last.month) ? last.month : today().slice(0, 7);
+let tab = !data.settings.rates.length ? 'settings' : ['shifts', 'year', 'settings'].includes(last.tab) ? last.tab : 'shifts';
+const scrolls = {};
+// the settings form as built; with unsaved typing it is shown again instead of a fresh one
+let form = null, draft = null;
 
 // a setting of this phone only, so it stays out of the data and backups
 const THEME = 'hodiny.theme';
@@ -79,6 +92,7 @@ function linkedBefore() {
 
 function changedByCloud(before, next) {
   data = next;
+  if (JSON.stringify(before.settings) !== JSON.stringify(next.settings)) draft = null;
   // a new phone: the settings just arrived, so leave the empty form
   if (!before.settings.rates.length && next.settings.rates.length && tab === 'settings' && !dialog.open && !tour.open) return go('shifts');
   if (!dialog.open && !tour.open && tab !== 'settings') render();
@@ -203,15 +217,18 @@ function slide(from) {
 
 function go(to) {
   const from = Math.sign(TABS.indexOf(to) - TABS.indexOf(tab));
+  scrolls[tab] = scrollY;
   tab = to;
   render();
-  scrollTo(0, 0);
+  scrollTo(0, scrolls[to] ?? 0);
   slide(from);
 }
 
 function render() {
+  remember({ tab, month, day: today() });
   for (const b of $('nav').children) b.ariaCurrent = b.dataset.tab === tab ? 'page' : null;
   main.replaceChildren(...[banners(), { shifts: shiftsView, year: yearView, settings: settingsView }[tab]()].flat(Infinity).filter(Boolean), h('footer', { className: 'credit' }, 'Vytvořil Adam Pánek'));
+  paintAccount();
 }
 
 function banners() {
@@ -239,8 +256,8 @@ function summary(m) {
       tile('Čistá mzda', money(m.net)),
       tile('Hrubá mzda', money(m.gross)),
       tile('Hodiny', hours(m.paidMin))),
-    h('details', { className: 'card' },
-      h('summary', {}, 'Podrobnosti'),
+    h('details', { className: 'card', open: !!ui().details },
+      h('summary', { onclick: e => remember({ details: !e.currentTarget.parentElement.open }) }, 'Podrobnosti'),
       row('Sociální pojištění', '− ' + money(m.social)),
       row('Zdravotní pojištění', '− ' + money(m.health)),
       row('Daň před slevou', money(m.taxBefore)),
@@ -292,8 +309,8 @@ function editShift(old) {
     return go('settings');
   }
   const date = input({ type: 'date', value: old?.date ?? today() });
-  const from = input({ type: 'time', value: old?.from ?? '' });
-  const to = input({ type: 'time', value: old?.to ?? '' });
+  const from = input({ type: 'time', value: old?.from ?? ui().from ?? '' });
+  const to = input({ type: 'time', value: old?.to ?? ui().to ?? '' });
   const tip = input({ inputMode: 'decimal', value: old?.tip ? show(old.tip) : '' });
   const holiday = input({ type: 'checkbox', checked: old?.holiday ?? false });
   const note = input({ value: old?.note ?? '' });
@@ -308,6 +325,7 @@ function editShift(old) {
       date: date.value, from: from.value.slice(0, 5), to: to.value.slice(0, 5), tip: tipValue, holiday: holiday.checked, note: note.value.trim() };
     if (!persist(d => ({ ...d, shifts: [...d.shifts.filter(s => s.id !== shift.id), shift] }))) return;
     month = shift.date.slice(0, 7);
+    if (!old) remember({ from: shift.from, to: shift.to });
     dialog.close();
     render();
   };
@@ -356,6 +374,10 @@ function yearView() {
 }
 
 function settingsView() {
+  if (draft) {
+    draft.find(n => n.classList?.contains('problem')).textContent = 'Máš neuložené změny. Potvrď je tlačítkem Uložit nastavení.';
+    return draft;
+  }
   const s = data.settings;
   const text = value => input({ inputMode: 'decimal', value });
   const numbers = {
@@ -415,7 +437,7 @@ function settingsView() {
     health: 'Kolik se ti strhává z hrubé mzdy. Běžně 4,5 %.',
   };
   const number = k => field(numbers[k][0], inputs[k], HINTS[k]);
-  const problem = h('p', { className: 'warn', role: 'alert' });
+  const problem = h('p', { className: 'warn problem', role: 'alert' });
   const submit = () => {
     const next = { ...s, nightFrom: nightFrom.value, nightTo: nightTo.value, declaration: declaration.checked, insured: insured.checked };
     for (const [key, [label, scale]] of Object.entries(numbers)) {
@@ -429,18 +451,18 @@ function settingsView() {
     if (!next.rates.length || next.rates.some(r => !r.from || !(r.rate > 0))) return problem.textContent = 'Vyplň částku a od kdy platí.';
     if (next.limits.some(l => !(l.fromYear >= 0 && l.limit >= 0))) return problem.textContent = 'Zkontroluj limity DPP.';
     if (!next.nightFrom || !next.nightTo) return problem.textContent = 'Vyplň noční dobu.';
-    if (persist(d => ({ ...d, settings: next }))) go('shifts');
+    if (persist(d => ({ ...d, settings: next }))) draft = null, go('shifts');
   };
 
   const file = input({ type: 'file', accept: '.json,.txt,application/json,text/plain', hidden: true, onchange: restore });
-  const theme = h('select', { onchange: e => setTheme(e.target.value) },
+  const theme = h('select', { className: 'theme', onchange: e => setTheme(e.target.value) },
     [['', 'Podle telefonu'], ['light', 'Světlý'], ['dark', 'Tmavý']].map(([value, label]) => h('option', { value }, label)));
   theme.value = savedTheme();
 
   const account = h('div', { id: 'account' });
   paintAccount(account);
 
-  return [
+  return form = [
     h('h1', {}, 'Nastavení'),
     h('p', { className: 'muted' }, 'Na začátek stačí první dvě části. Zbytek je předvyplněný a upravíš ho, jen když to máš v práci jinak.'),
     section('Smlouva a mzda', 'Jak jsi zaměstnaný a kolik bereš.', true,
@@ -577,6 +599,7 @@ async function restore(event) {
   const file = event.target.files[0];
   event.target.value = '';
   if (!file) return;
+  draft = null;
   let next;
   try { next = parseBackup(await file.text()); } catch (e) { return alert(e.message); }
   // with an account, restoring only adds: replacing would delete shifts on the other devices too
@@ -590,6 +613,13 @@ async function restore(event) {
   if (attempt(() => (save(storage, next), next))) go('shifts');
 }
 
+// typing or adding a row in the settings makes the form worth keeping
+function keep(event) {
+  const el = event.target;
+  if (tab !== 'settings' || el.closest('#account') || el.type === 'file' || el.classList.contains('theme')) return;
+  if (event.type !== 'click' || el.textContent.startsWith('+') || el.ariaLabel?.startsWith('Odebrat')) draft = form;
+}
+for (const type of ['input', 'change', 'click']) main.addEventListener(type, keep);
 for (const b of $('nav').children) b.onclick = () => go(b.dataset.tab);
 render();
 let seen = true;
