@@ -270,6 +270,7 @@ function settingsView() {
   return [
     h('h1', {}, 'Nastavení'),
     field('Vzhled', theme),
+    h('button', { onclick: () => tutorial() }, 'Ukázat návod'),
     h('h2', {}, 'Hodinová mzda'), rates.box,
     h('button', { onclick: () => rates.add() }, '+ Nová sazba'),
     h('h2', {}, 'Příplatky a pauza'),
@@ -290,6 +291,33 @@ function settingsView() {
       h('button', { onclick: () => file.click() }, 'Obnovit ze zálohy')),
     file,
   ];
+}
+
+const SEEN = 'hodiny.tutorial';
+const STEPS = [
+  ['Vítej v Hodinách', 'Zapíšeš si směny a aplikace spočítá hrubou a čistou mzdu. Všechno zůstává jen ve tvém telefonu.'],
+  ['Dej si ji na plochu', 'iPhone: v Safari klepni na Sdílet → Přidat na plochu. Android: v Chromu klepni na ⋮ → Přidat na plochu. Zapisuj pak už jen v aplikaci z plochy.'],
+  ['Nejdřív Nastavení', 'Vyplň hodinovou mzdu a od kdy platí. Zkontroluj příplatky, příspěvek a prohlášení k dani, potom klepni na Uložit nastavení.'],
+  ['Zapisování směn', 'Na záložce Směny klepni na „+ Přidat směnu“ a vyplň datum, od a do. Klepnutím na směnu ji upravíš nebo smažeš. Šipkami přepínáš měsíce.'],
+  ['Zálohuj', 'Dole v Nastavení je tlačítko Zálohovat. Soubor si ulož mimo telefon. Když o data přijdeš, načteš ho přes Obnovit ze zálohy.'],
+];
+
+function tutorial(i = 0) {
+  const [title, text] = STEPS[i];
+  const last = i === STEPS.length - 1;
+  dialog.replaceChildren(
+    h('p', { className: 'muted' }, `${i + 1} z ${STEPS.length}`),
+    h('h1', {}, title),
+    h('p', {}, text),
+    h('button', { className: 'primary', onclick: () => (last ? dialog.close() : tutorial(i + 1)) }, last ? 'Začít' : 'Další'),
+    h('div', { className: 'cols' },
+      [i > 0 && h('button', { onclick: () => tutorial(i - 1) }, 'Zpět'),
+      !last && h('button', { onclick: () => dialog.close() }, 'Přeskočit návod')].filter(Boolean)));
+  if (!dialog.open) {
+    dialog.showModal();
+    // closing in any way (also the Android back button) counts as seen
+    dialog.addEventListener('close', () => { try { storage.setItem(SEEN, '1'); } catch {} }, { once: true });
+  }
 }
 
 function download(text, name) {
@@ -326,4 +354,7 @@ async function restore(event) {
 
 for (const b of $('nav').children) b.onclick = () => go(b.dataset.tab);
 render();
+let seen = true;
+try { seen = !!storage.getItem(SEEN); } catch {}
+if (!seen && !data.shifts.length && !error) tutorial();
 navigator.serviceWorker?.register('sw.js');
