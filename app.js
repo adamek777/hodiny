@@ -23,9 +23,19 @@ function h(tag, props = {}, ...children) {
 }
 const row = (label, value, cls = '') => h('div', { className: 'row ' + cls }, h('span', {}, label), h('span', {}, value));
 const field = (label, input, hint) => h('label', {}, label, input, hint && h('small', {}, hint));
+// which settings parts the user left open or closed, kept on this device
+const OPEN = 'hodiny.sections';
+function opened() {
+  try { return JSON.parse(storage.getItem(OPEN)) ?? {}; } catch { return {}; }
+}
 // a titled part of the settings; its description shows even while it is closed
-const section = (title, about, open, ...content) => h('details', { className: 'card section', open },
-  h('summary', {}, h('b', {}, title), h('div', { className: 'muted' }, about)), ...content);
+function section(title, about, open, ...content) {
+  const box = h('details', { className: 'card section', open: opened()[title] ?? open });
+  // the click comes before the part flips, hence the negation
+  const remember = () => { try { storage.setItem(OPEN, JSON.stringify({ ...opened(), [title]: !box.open })); } catch {} };
+  box.append(h('summary', { onclick: remember }, h('b', {}, title), h('div', { className: 'muted' }, about)), ...content.flat().filter(Boolean));
+  return box;
+}
 const input = (props) => h('input', props);
 
 let storage;
