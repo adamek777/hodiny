@@ -76,3 +76,4 @@ dialog::backdrop { background: #0008; }
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .tile { margin: 0; padding: 10px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .tile b { font-size: .95rem; }
+.credit { margin-top: 24px; text-align: center; color: var(--muted); font-size: .8rem; opacity: .8; }
