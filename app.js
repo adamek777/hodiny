@@ -2,6 +2,8 @@ import { calcShift, calcMonth, isHoliday } from './calc.js';
 import { KEY, load, save, update, toBackup, parseBackup } from './store.js';
 import { createSync, markChanges } from './sync.js';
 
+const CONTRACTS = [['dpp', 'DPP, za hodinu'], ['dpc', 'DPČ, za hodinu'], ['hpp', 'Pracovní poměr, za hodinu'], ['salary', 'Pracovní poměr, měsíční plat']];
+const LIMIT_NAMES = { dpp: 'Limit DPP', dpc: 'Limit DPČ' };
 const MONTHS = ['Leden', 'Únor', 'Březen', 'Duben', 'Květen', 'Červen', 'Červenec', 'Srpen', 'Září', 'Říjen', 'Listopad', 'Prosinec'];
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), tour = $('tour');
@@ -216,8 +218,10 @@ function summary(m) {
     h('div', { className: 'hero' + (m.overLimit ? ' over' : '') },
       h('div', {}, 'Čistě celkem'),
       h('div', { className: 'amount' }, money(m.total)),
-      h('div', { className: 'bar', ariaHidden: 'true' }, h('div', { style: `width:${used}%` })),
-      h('div', {}, (m.overLimit ? 'Limit DPP překročen o ' : 'Do limitu zbývá ') + money(Math.abs(m.remaining)))),
+      LIMIT_NAMES[m.type] && [
+        h('div', { className: 'bar', ariaHidden: 'true' }, h('div', { style: `width:${used}%` })),
+        h('div', {}, m.remaining === 0 ? 'Limit dosažen'
+          : (m.overLimit ? 'Limit překročen o ' : 'Do limitu zbývá ') + money(Math.abs(m.remaining)))]),
     h('div', { className: 'tiles' },
       tile('Čistá mzda', money(m.net)),
       tile('Hrubá mzda', money(m.gross)),
@@ -231,7 +235,7 @@ function summary(m) {
       row('Daň', '− ' + money(m.tax)),
       row('Čistý příspěvek', '+ ' + money(m.contribution)),
       row('Spropitné (zvlášť)', money(m.tips)),
-      row('Limit DPP', money(m.limit)),
+      LIMIT_NAMES[m.type] && row(LIMIT_NAMES[m.type], money(m.limit)),
       h('div', { className: 'muted' }, 'Jen odhad, přesnou částku určí výplatní páska.')),
   ];
 }
@@ -264,14 +268,14 @@ function step(n) {
 function shiftItem(s) {
   const r = calcShift(s, data.settings);
   return h('button', { className: 'shift', onclick: () => editShift(s) },
-    row(h('b', {}, czDate(s.date) + (s.holiday || isHoliday(s.date) ? ' ★' : '')), h('b', {}, money(r.gross))),
+    row(h('b', {}, czDate(s.date) + (s.holiday || isHoliday(s.date) ? ' ★' : '')), r.rate ? h('b', {}, money(r.gross)) : ''),
     row(`${s.from}–${s.to}` + (r.breakMin ? ` · pauza ${r.breakMin} min` : ''), hours(r.paidMin) + ' h', 'muted'),
     s.note && h('div', { className: 'muted' }, s.note));
 }
 
 function editShift(old) {
   if (!data.settings.rates.length) {
-    alert('Nejdřív v Nastavení vyplň hodinovou mzdu.');
+    alert('Nejdřív v Nastavení vyplň smlouvu a mzdu.');
     return go('settings');
   }
   const date = input({ type: 'date', value: old?.date ?? today() });
@@ -367,24 +371,45 @@ function settingsView() {
     rows.forEach(r => add(...r));
     return { box, add, read: () => [...box.children].map(l => l.pair.map(i => i.value)).filter(p => p[0] || p[1]) };
   };
-  const rates = table(s.rates.map(r => [r.from, show(r.rate)]), 'Platí od', 'Kč/h hrubého', v => input({ type: 'date', value: v }));
-  if (!s.rates.length) rates.add(today().slice(0, 4) + '-01-01');
+  const rates = h('div', { className: 'rates' });
+  const addRate = (r = {}) => {
+    const from = input({ type: 'date', value: r.from ?? '' });
+    const amount = text(r.rate ? show(r.rate) : '');
+    const type = h('select', {}, CONTRACTS.map(([value, label]) => h('option', { value }, label)));
+    type.value = r.type ?? 'dpp';
+    const line = h('div', { className: 'card' },
+      field('Smlouva', type),
+      h('div', { className: 'cols' }, field('Platí od', from), field('Hrubá částka (Kč)', amount),
+        h('button', { ariaLabel: 'Odebrat', onclick: () => line.remove() }, '✕')));
+    line.read = () => ({ from: from.value, rate: parseNum(amount.value), type: type.value });
+    rates.append(line);
+  };
+  s.rates.forEach(addRate);
+  if (!s.rates.length) addRate({ from: today().slice(0, 4) + '-01-01' });
+  const insured = input({ type: 'checkbox', checked: s.insured });
   const limits = table(s.limits.map(l => [String(l.fromYear), show(l.limit)]), 'Od roku', 'Limit (Kč/měsíc)', v => input({ inputMode: 'numeric', value: v }));
 
-  rates.box.className = 'rates';
+  const advanced = h('details', { className: 'card' },
+    h('summary', {}, 'Pokročilé: příplatky, pauza, daně'),
+    ['contribution', 'weekend', 'holiday', 'night'].map(k => field(numbers[k][0], inputs[k])),
+    h('div', { className: 'cols' }, field('Noční od', nightFrom), field('Noční do', nightTo)),
+    ['breakHours', 'breakMin', 'taxRate', 'discount', 'social', 'health'].map(k => field(numbers[k][0], inputs[k])),
+    h('h2', {}, 'Limity DPP'),
+    limits.box,
+    h('button', { onclick: () => limits.add() }, '+ Nový limit'));
 
   const problem = h('p', { className: 'warn', role: 'alert' });
   const submit = () => {
-    const next = { ...s, nightFrom: nightFrom.value, nightTo: nightTo.value, declaration: declaration.checked };
+    const next = { ...s, nightFrom: nightFrom.value, nightTo: nightTo.value, declaration: declaration.checked, insured: insured.checked };
     for (const [key, [label, scale]] of Object.entries(numbers)) {
       const n = parseNum(inputs[key].value);
-      if (!(n >= 0)) return problem.textContent = 'Zkontroluj pole: ' + label;
+      if (!(n >= 0)) return advanced.open = true, problem.textContent = 'Zkontroluj pole: ' + label;
       if (key === 'breakHours') next.breakAfterMin = n * 60;
       else next[key] = n / scale;
     }
-    next.rates = rates.read().map(([from, rate]) => ({ from, rate: parseNum(rate) }));
+    next.rates = [...rates.children].map(line => line.read());
     next.limits = limits.read().map(([y, limit]) => ({ fromYear: parseNum(y), limit: parseNum(limit) }));
-    if (!next.rates.length || next.rates.some(r => !r.from || !(r.rate > 0))) return problem.textContent = 'Vyplň hodinovou mzdu a od kdy platí.';
+    if (!next.rates.length || next.rates.some(r => !r.from || !(r.rate > 0))) return problem.textContent = 'Vyplň částku a od kdy platí.';
     if (next.limits.some(l => !(l.fromYear >= 0 && l.limit >= 0))) return problem.textContent = 'Zkontroluj limity DPP.';
     if (!next.nightFrom || !next.nightTo) return problem.textContent = 'Vyplň noční dobu.';
     if (persist(d => ({ ...d, settings: next }))) go('shifts');
@@ -402,17 +427,11 @@ function settingsView() {
     h('h1', {}, 'Nastavení'),
     field('Vzhled', theme),
     h('button', { onclick: () => tutorial() }, 'Ukázat návod'),
-    h('h2', {}, 'Hodinová mzda'), rates.box,
-    h('button', { onclick: () => rates.add() }, '+ Nová sazba'),
-    h('h2', {}, 'Příplatky a pauza'),
-    ['contribution', 'weekend', 'holiday', 'night'].map(k => field(numbers[k][0], inputs[k])),
-    h('div', { className: 'cols' }, field('Noční od', nightFrom), field('Noční do', nightTo)),
-    ['breakHours', 'breakMin'].map(k => field(numbers[k][0], inputs[k])),
-    h('h2', {}, 'Daně a odvody (DPP)'),
+    h('h2', {}, 'Smlouva a mzda'), rates,
+    h('button', { onclick: () => addRate() }, '+ Změna smlouvy nebo mzdy'),
     h('label', { className: 'check' }, declaration, 'Mám podepsané prohlášení k dani'),
-    ['taxRate', 'discount', 'social', 'health'].map(k => field(numbers[k][0], inputs[k])),
-    limits.box,
-    h('button', { onclick: () => limits.add() }, '+ Nový limit'),
+    h('label', { className: 'check' }, insured, 'Jsem student do 26 let nebo za mě pojištění platí stát'),
+    advanced,
     problem,
     h('button', { className: 'primary save', disabled: !!error, onclick: submit }, 'Uložit nastavení'),
     h('h2', {}, 'Účet a propojení'),
@@ -432,10 +451,10 @@ const SEEN = 'hodiny.tutorial';
 const STEPS = [
   [null, null, 'Vítej v Hodinách', 'Zapíšeš si směny a aplikace spočítá hrubou a čistou mzdu. Zápisy zůstávají v telefonu. Když si v Nastavení založíš účet, budou i v počítači.'],
   [null, null, 'Dej si ji na plochu', 'iPhone: v Safari klepni na Sdílet → Přidat na plochu. Android: v Chromu klepni na ⋮ → Přidat na plochu. Zapisuj pak už jen v aplikaci z plochy.'],
-  ['settings', '.rates', 'Tvoje mzda', 'Sem napiš hodinovou mzdu a od kdy platí. Když ti přidají, klepni na „+ Nová sazba“.'],
-  ['settings', '.save', 'Ulož nastavení', 'Nad tímhle tlačítkem zkontroluj příplatky, příspěvek a prohlášení k dani. Potom ho zmáčkni.'],
+  ['settings', '.rates', 'Smlouva a mzda', 'Vyber typ smlouvy, napiš částku a od kdy platí. Když se to změní, přidej nový řádek.'],
+  ['settings', '.save', 'Ulož nastavení', 'Zaškrtni, co pro tebe platí. Příplatky a příspěvek najdeš pod „Pokročilé“. Potom klepni sem.'],
   ['shifts', '.add', 'Nová směna', 'Tady zapíšeš datum, od a do. Klepnutím na zapsanou směnu ji upravíš nebo smažeš.'],
-  ['shifts', '.hero', 'Kolik máš', 'Čistě celkem za vybraný měsíc. Proužek ukazuje, jak blízko jsi limitu DPP.'],
+  ['shifts', '.hero', 'Kolik máš', 'Čistě celkem za vybraný měsíc. Proužek ukazuje, jak blízko jsi limitu u dohody.'],
   ['shifts', '.month', 'Měsíce', 'Šipkami listuješ po měsících, nebo měsíc vybereš uprostřed.'],
   ['settings', '.backup-box', 'Záloha', 'Když chceš, stáhni si tady zálohu všech dat. Zpátky ji načteš přes „Obnovit ze zálohy“.'],
   ['shifts', '[data-tab=year]', 'Přehled', 'Součet za celý rok a za jednotlivé měsíce.'],

@@ -98,3 +98,14 @@ test('another account does not get the entries without consent', async () => {
   assert.equal(await sync.signedIn('other'), false);
   assert.equal(await net.get('users/other/shifts/a'), null);
 });
+
+test('settings saved by the previous version are still taken over', async () => {
+  const connect = cloud();
+  const old = emptyData().settings;
+  old.rates = [{ from: '2026-01-01', rate: 150 }];
+  delete old.insured;
+  await connect().put('users/u/meta/settings', old);
+  const pc = device(connect);
+  await pc.sync.signedIn('u'); await tick();
+  assert.equal(pc.data().settings.rates[0]?.rate, 150);
+});

@@ -10,11 +10,13 @@ const num = x => Number.isFinite(x) && x >= 0;
 export const validShift = x => x && typeof x.id === 'string' && DATE.test(x.date) && !Number.isNaN(Date.parse(x.date))
   && TIME.test(x.from) && TIME.test(x.to) && num(x.tip) && typeof x.holiday === 'boolean' && typeof x.note === 'string';
 
+export const TYPES = ['dpp', 'dpc', 'hpp', 'salary'];
+
 export function validSettings(s) {
   return Object.entries(DEFAULTS).every(([k, v]) =>
       typeof v === 'number' ? num(s[k]) : typeof v === 'boolean' ? typeof s[k] === 'boolean' : true)
     && TIME.test(s.nightFrom) && TIME.test(s.nightTo)
-    && Array.isArray(s.rates) && s.rates.every(r => r && DATE.test(r.from) && num(r.rate))
+    && Array.isArray(s.rates) && s.rates.every(r => r && DATE.test(r.from) && num(r.rate) && TYPES.includes(r.type ?? 'dpp'))
     && Array.isArray(s.limits) && s.limits.every(l => l && num(l.fromYear) && num(l.limit));
 }
 

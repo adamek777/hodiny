@@ -51,3 +51,35 @@ test('tax and contributions', () => {
   assert.equal(month(1000.50, { declaration: false }).tax, 150);
   assert.equal(month(12000, {}, '2027-12-01').social, 0);
 });
+
+const contract = (type, amount, o = {}, date = '2026-12-01') =>
+  calcMonth([sh(date, '10:00', '11:00')], date.slice(0, 7), S({ rates: [{ from: '2026-01-01', rate: amount, type }], contribution: 0, ...o }));
+
+test('DPČ pays contributions from its own limit', () => {
+  assert.equal(contract('dpc', 4499).social, 0);
+  const a = contract('dpc', 4500, { insured: true });
+  assert.deepEqual([a.social, a.health], [320, 203]);
+  assert.equal(contract('dpc', 4999, {}, '2027-12-01').social, 0);
+});
+
+test('employment always pays, with a health top-up to the minimum wage', () => {
+  const a = contract('hpp', 10000);
+  assert.deepEqual([a.social, a.health, a.tax], [710, 2124, 0]);
+  near(a.net, 7166);
+  assert.equal(contract('hpp', 10000, { insured: true }).health, 450);
+  const b = contract('hpp', 30000);
+  assert.deepEqual([b.social, b.health, b.tax], [2130, 1350, 1930]);
+});
+
+test('monthly salary counts once, without premiums', () => {
+  const s = S({ rates: [{ from: '2026-01-01', rate: 30000, type: 'salary' }] });
+  const two = [sh('2026-12-05', '22:00', '23:00'), sh('2026-12-07', '10:00', '11:00')];
+  assert.equal(calcMonth(two, '2026-12', s).gross, 30000);
+  assert.equal(calcMonth([], '2026-12', s).gross, 0);
+  assert.equal(calcShift(two[0], s).gross, 0);
+});
+
+test('without declaration the tax is rounded up from 2027', () => {
+  assert.equal(contract('dpp', 1000.50, { declaration: false }).tax, 150);
+  assert.equal(contract('dpp', 1000.50, { declaration: false }, '2027-12-01').tax, 151);
+});

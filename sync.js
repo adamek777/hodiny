@@ -1,9 +1,12 @@
 // Keeps local storage and the cloud in step. The phone's copy stays the one the app reads;
 // `pending` lists what the cloud has not confirmed yet, and those local versions win.
 import { load, update, validShift, validSettings } from './store.js';
+import { DEFAULTS } from './calc.js';
 
 const UID = 'hodiny.uid';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// an older version of the app may not have saved every setting
+const complete = s => s && { ...structuredClone(DEFAULTS), ...s };
 
 export function markChanges(prev, next) {
   const pending = { ...next.pending };
@@ -67,7 +70,7 @@ export function createSync({ storage, net, changed, confirm }) {
     if (previous !== user) {
       // first time this phone meets this account: what is here gets added to it
       if (previous && data.shifts.length && !confirm(`Přidat ${data.shifts.length} zápisů z tohoto zařízení do účtu?`)) return false;
-      const theirs = await net.get(settingsPath(user)); // needs a connection
+      const theirs = complete(await net.get(settingsPath(user))); // needs a connection
       apply(d => {
         const pending = Object.fromEntries(d.shifts.map(s => [s.id, Date.now()]));
         if (theirs && validSettings(theirs)) return { ...d, settings: theirs, pending };
@@ -79,7 +82,10 @@ export function createSync({ storage, net, changed, confirm }) {
     uid = user;
     stop = net.watch(user,
       remote => apply(d => withRemoteShifts(d, remote)),
-      remote => remote && validSettings(remote) && apply(d => (d.pending.settings ? d : { ...d, settings: remote })));
+      value => {
+        const remote = complete(value);
+        if (remote && validSettings(remote)) apply(d => (d.pending.settings ? d : { ...d, settings: remote }));
+      });
     flush();
     return true;
   }
