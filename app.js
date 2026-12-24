@@ -521,7 +521,8 @@ function installStep() {
     for (const b of buttons) b.ariaPressed = String(b.textContent === phone);
     if (how.closest('.bubble')) point(null); // the bubble grew, so place it again
   } }, phone));
-  return [h('p', {}, 'Jaký máš telefon?'), h('div', { className: 'cols pick' }, buttons), how];
+  return [h('p', { className: 'warn' }, 'Otevřel jsi odkaz z Instagramu nebo Messengeru? Nejdřív v menu (⋯) vyber „Otevřít v prohlížeči“ a pokračuj v Safari nebo Chromu.'),
+    h('p', {}, 'Jaký máš telefon?'), h('div', { className: 'cols pick' }, buttons), how];
 }
 // tab to show, element to point at, title, text
 const STEPS = [
