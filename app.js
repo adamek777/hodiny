@@ -240,7 +240,6 @@ function banners() {
   if (!standalone && matchMedia('(pointer: coarse)').matches && !installClosed()) {
     out.push(h('div', { className: 'card install' },
       h('b', {}, 'Dej si aplikaci na plochu'),
-      h('p', { className: 'muted' }, 'Udělej to dřív, než začneš zapisovat.'),
       installStep(),
       h('button', { onclick: () => { try { storage.setItem(INSTALL, '1'); } catch {} render(); } }, 'Zavřít')));
   }
@@ -512,10 +511,9 @@ function settingsView() {
 const SEEN = 'hodiny.tutorial';
 // the user picks their phone and sees only that way
 function installStep() {
-  const chat = ' Když ses sem dostal z Messengeru nebo Instagramu, otevři odkaz nejdřív v ';
   const ways = {
-    iPhone: 'V Safari klepni na Sdílet (čtvereček se šipkou) a vyber „Přidat na plochu“. Pak ji otevírej jen z té ikony.' + chat + 'Safari.',
-    'Android / Samsung': 'V Chromu klepni vpravo nahoře na ⋮ a vyber „Přidat na plochu“ nebo „Nainstalovat aplikaci“. V internetu od Samsungu klepni na ≡ → „Přidat stránku do“ → „Domovská obrazovka“. Pak ji otevírej jen z té ikony.' + chat + 'Chromu.',
+    iOS: 'V Safari klepni na Sdílet (čtvereček se šipkou) a vyber „Přidat na plochu“.',
+    Android: 'V Chromu klepni vpravo nahoře na ⋮ a vyber „Přidat na plochu“.',
   };
   const how = h('p', {});
   const buttons = Object.keys(ways).map(phone => h('button', { onclick: () => {
