@@ -1,5 +1,6 @@
 import { calcShift, calcMonth, isHoliday } from './calc.js';
 import { KEY, load, save, update, toBackup, parseBackup } from './store.js';
+import { createSync, markChanges } from './sync.js';
 
 const MONTHS = ['Leden', 'Únor', 'Březen', 'Duben', 'Květen', 'Červen', 'Červenec', 'Srpen', 'Září', 'Říjen', 'Listopad', 'Prosinec'];
 const $ = id => document.getElementById(id);
@@ -49,7 +50,105 @@ function attempt(write) {
   error = null;
   return true;
 }
-const persist = change => attempt(() => update(storage, change));
+function persist(change) {
+  const ok = attempt(() => update(storage, d => (sync?.linked() || linkedBefore() ? markChanges(d, change(d)) : change(d))));
+  if (ok) sync?.flush();
+  return ok;
+}
+
+// account and syncing; the app works the same without them
+let sync = null, cloud = null, user = null, cloudState = 'loading';
+function linkedBefore() {
+  try { return !!storage.getItem('hodiny.uid'); } catch { return false; }
+}
+
+function changedByCloud(before, next) {
+  data = next;
+  // a new phone: the settings just arrived, so leave the empty form
+  if (!before.settings.rates.length && next.settings.rates.length && tab === 'settings' && !dialog.open && !tour.open) return go('shifts');
+  if (!dialog.open && !tour.open && tab !== 'settings') render();
+}
+
+async function onUser(u) {
+  user = u;
+  if (u) {
+    try {
+      if (!await sync.signedIn(u.uid)) return cloud.signOut();
+    } catch (e) {
+      console.error(e);
+      cloudState = 'offline';
+    }
+  } else sync.signedOut();
+  paintAccount();
+}
+
+async function startCloud() {
+  cloudState = 'loading';
+  try {
+    const { connect } = await import('./firebase.js');
+    cloud = await connect();
+    sync = createSync({ storage, net: cloud, changed: changedByCloud, confirm: text => window.confirm(text) });
+    cloudState = 'ready';
+    cloud.onUser(onUser);
+  } catch (e) {
+    console.error(e);
+    cloudState = 'offline';
+  }
+  paintAccount();
+}
+// shortcut: a phone that started offline picks syncing up on the next connection or restart
+addEventListener('online', () => {
+  if (!cloud) return startCloud();
+  if (user) onUser(user);
+  sync?.flush();
+});
+
+const AUTH_ERRORS = {
+  'auth/invalid-credential': 'E-mail nebo heslo nesedí.',
+  'auth/email-already-in-use': 'Účet s tímhle e-mailem už existuje, přihlas se.',
+  'auth/weak-password': 'Heslo musí mít aspoň 6 znaků.',
+  'auth/invalid-email': 'Tohle není platný e-mail.',
+  'auth/missing-password': 'Vyplň heslo.',
+  'auth/network-request-failed': 'Nejde se připojit k internetu.',
+  'auth/too-many-requests': 'Moc pokusů, zkus to za chvíli.',
+};
+
+// repainted on its own, so typing elsewhere in the settings is not lost
+function paintAccount(box = $('account')) {
+  if (!box) return;
+  if (cloudState !== 'ready') {
+    box.replaceChildren(h('p', { className: 'muted' }, cloudState === 'loading' ? 'Připojuji…' : 'Bez připojení. Zápisy se uloží v telefonu a odešlou se později.'));
+    return;
+  }
+  if (user) {
+    box.replaceChildren(
+      h('p', {}, 'Přihlášen: ' + user.email),
+      h('p', { className: 'muted' }, 'Směny a nastavení se ukládají na internet a jsou na všech tvých zařízeních.'),
+      h('button', { onclick: () => cloud.signOut() }, 'Odhlásit'));
+    return;
+  }
+  const email = input({ type: 'email', autocomplete: 'username' });
+  const password = input({ type: 'password', autocomplete: 'current-password' });
+  const problem = h('p', { className: 'warn', role: 'alert' });
+  const run = async (action, done = '') => {
+    problem.textContent = '';
+    try {
+      await action();
+      problem.textContent = done;
+    } catch (e) {
+      problem.textContent = AUTH_ERRORS[e.code] ?? 'Nepovedlo se to. Zkus to znovu.';
+    }
+  };
+  box.replaceChildren(
+    h('p', { className: 'muted' }, 'Účet je dobrovolný. Se stejným účtem uvidíš směny v telefonu i v počítači. Uložená data může vidět i správce aplikace.'),
+    field('E-mail', email),
+    field('Heslo', password),
+    h('button', { className: 'primary', onclick: () => run(() => cloud.signIn(email.value.trim(), password.value)) }, 'Přihlásit'),
+    h('div', { className: 'cols account-more' },
+      h('button', { onclick: () => run(() => cloud.register(email.value.trim(), password.value)) }, 'Vytvořit účet'),
+      h('button', { onclick: () => run(() => cloud.reset(email.value.trim()), 'Poslali jsme e-mail na změnu hesla. Koukni i do spamu.') }, 'Zapomenuté heslo')),
+    problem);
+}
 
 // pick up what another open copy saved; an open form is left alone
 function refresh() {
@@ -300,6 +399,9 @@ function settingsView() {
     [['', 'Podle telefonu'], ['light', 'Světlý'], ['dark', 'Tmavý']].map(([value, label]) => h('option', { value }, label)));
   theme.value = savedTheme();
 
+  const account = h('div', { id: 'account' });
+  paintAccount(account);
+
   return [
     h('h1', {}, 'Nastavení'),
     field('Vzhled', theme),
@@ -317,8 +419,10 @@ function settingsView() {
     h('button', { onclick: () => limits.add() }, '+ Nový limit'),
     problem,
     h('button', { className: 'primary save', disabled: !!error, onclick: submit }, 'Uložit nastavení'),
+    h('h2', {}, 'Účet a propojení'),
+    account,
     h('h2', {}, 'Záloha'),
-    h('p', { className: 'muted' }, 'Zápisy jsou jen v tomhle telefonu. Soubor se zálohou si nahraješ na novém telefonu přes „Obnovit ze zálohy“.'),
+    h('p', { className: 'muted' }, 'Bez účtu jsou zápisy jen v tomhle zařízení. Soubor se zálohou nahraješ na novém telefonu přes „Obnovit ze zálohy“.'),
     h('label', { className: 'check' }, auto, 'Po uložení směny vytvořit zálohu sama'),
     data.lastBackup && h('p', { className: 'muted' }, 'Poslední záloha ' + new Date(data.lastBackup).toLocaleDateString('cs-CZ')),
     h('div', { className: 'cols backup-box' },
@@ -331,7 +435,7 @@ function settingsView() {
 const SEEN = 'hodiny.tutorial';
 // tab to show, element to point at, title, text
 const STEPS = [
-  [null, null, 'Vítej v Hodinách', 'Zapíšeš si směny a aplikace spočítá hrubou a čistou mzdu. Všechno zůstává jen ve tvém telefonu.'],
+  [null, null, 'Vítej v Hodinách', 'Zapíšeš si směny a aplikace spočítá hrubou a čistou mzdu. Zápisy zůstávají v telefonu. Když si v Nastavení založíš účet, budou i v počítači.'],
   [null, null, 'Dej si ji na plochu', 'iPhone: v Safari klepni na Sdílet → Přidat na plochu. Android: v Chromu klepni na ⋮ → Přidat na plochu. Zapisuj pak už jen v aplikaci z plochy.'],
   ['settings', '.rates', 'Tvoje mzda', 'Sem napiš hodinovou mzdu a od kdy platí. Když ti přidají, klepni na „+ Nová sazba“.'],
   ['settings', '.save', 'Ulož nastavení', 'Nad tímhle tlačítkem zkontroluj příplatky, příspěvek a prohlášení k dani. Potom ho zmáčkni.'],
@@ -340,7 +444,7 @@ const STEPS = [
   ['shifts', '.month', 'Měsíce', 'Šipkami listuješ po měsících, nebo měsíc vybereš uprostřed.'],
   ['settings', '.backup-box', 'Záloha', 'Po uložení směny se soubor se zálohou vytvoří sám. Na iPhonu v nabídce klepni na „Uložit do Souborů“. Na novém telefonu ho načteš přes „Obnovit ze zálohy“.'],
   ['shifts', '[data-tab=year]', 'Přehled', 'Součet za celý rok a za jednotlivé měsíce.'],
-  ['shifts', '[data-tab=settings]', 'Nastavení', 'Mzda, vzhled, obnovení ze zálohy a tenhle návod znovu.'],
+  ['shifts', '[data-tab=settings]', 'Nastavení', 'Mzda, vzhled, účet pro propojení s počítačem, obnovení ze zálohy a tenhle návod znovu.'],
 ];
 
 let spot, bubble, tourStep = 0;
@@ -423,6 +527,13 @@ async function restore(event) {
   if (!file) return;
   let next;
   try { next = parseBackup(await file.text()); } catch (e) { return alert(e.message); }
+  // with an account, restoring only adds: replacing would delete shifts on the other devices too
+  if (linkedBefore() && !error) {
+    if (!confirm(`Přidat ze zálohy ${next.shifts.length} směn k současným? Stejné směny se přepíšou.`)) return;
+    const merge = d => ({ ...d, settings: next.settings, shifts: [...new Map([...d.shifts, ...next.shifts].map(s => [s.id, s])).values()] });
+    if (persist(merge)) go('shifts');
+    return;
+  }
   if (!confirm(`Nahradit současná data (${data.shifts.length} směn) zálohou (${next.shifts.length} směn)?`)) return;
   if (attempt(() => (save(storage, next), next))) go('shifts');
 }
@@ -433,3 +544,4 @@ let seen = true;
 try { seen = !!storage.getItem(SEEN); } catch {}
 if (!seen && !data.shifts.length && !error) tutorial();
 navigator.serviceWorker?.register('sw.js');
+startCloud();

@@ -97,3 +97,4 @@ dialog[open]:not(#tour) { animation: pop .2s ease-out; }
 .arrow.down { bottom: -8px; }
 .arrow.hidden { display: none; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.account-more > button { flex: 1; margin: 8px 0 0; }

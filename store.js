@@ -1,16 +1,16 @@
 import { DEFAULTS } from './calc.js';
 
 export const KEY = 'hodiny.v1';
-export const emptyData = () => ({ version: 1, settings: structuredClone(DEFAULTS), shifts: [], lastBackup: null, unsaved: false });
+export const emptyData = () => ({ version: 1, settings: structuredClone(DEFAULTS), shifts: [], lastBackup: null, unsaved: false, pending: {} });
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const num = x => Number.isFinite(x) && x >= 0;
 
-const validShift = x => x && typeof x.id === 'string' && DATE.test(x.date) && !Number.isNaN(Date.parse(x.date))
+export const validShift = x => x && typeof x.id === 'string' && DATE.test(x.date) && !Number.isNaN(Date.parse(x.date))
   && TIME.test(x.from) && TIME.test(x.to) && num(x.tip) && typeof x.holiday === 'boolean' && typeof x.note === 'string';
 
-function validSettings(s) {
+export function validSettings(s) {
   return Object.entries(DEFAULTS).every(([k, v]) =>
       typeof v === 'number' ? num(s[k]) : typeof v === 'boolean' ? typeof s[k] === 'boolean' : true)
     && TIME.test(s.nightFrom) && TIME.test(s.nightTo)
@@ -20,6 +20,9 @@ function validSettings(s) {
 
 export const toBackup = data => JSON.stringify(data);
 
+// ids of changes not yet confirmed by the cloud
+const cleanPending = p => Object.fromEntries(Object.entries(p ?? {}).filter(([, v]) => Number.isFinite(v)));
+
 export function parseBackup(text) {
   const fail = () => { throw new Error('Tohle není platná záloha této aplikace.'); };
   let d;
@@ -27,7 +30,7 @@ export function parseBackup(text) {
   if (d?.version !== 1 || !d.settings || !Array.isArray(d.shifts)) fail();
   const settings = { ...structuredClone(DEFAULTS), ...d.settings };
   if (!validSettings(settings) || !d.shifts.every(validShift)) fail();
-  return { version: 1, settings, shifts: d.shifts, lastBackup: d.lastBackup ?? null, unsaved: d.unsaved === true };
+  return { version: 1, settings, shifts: d.shifts, lastBackup: d.lastBackup ?? null, unsaved: d.unsaved === true, pending: cleanPending(d.pending) };
 }
 
 export function load(storage) {
