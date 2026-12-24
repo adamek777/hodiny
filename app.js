@@ -528,8 +528,8 @@ function installStep() {
 const STEPS = [
   [null, null, 'Vítej v Hodinách', 'Zapíšeš si směny a aplikace spočítá hrubou a čistou mzdu. Zápisy zůstávají v telefonu. Když si v Nastavení založíš účet, budou i v počítači.'],
   [null, null, 'Dej si ji na plochu', installStep],
-  ['settings', '.rates label', 'Smlouva a mzda', 'Vyber typ smlouvy, napiš částku a od kdy platí. Když se to změní, přidej nový řádek.'],
-  ['settings', '.save', 'Ulož nastavení', 'Zaškrtni, co pro tebe platí. Příplatky a příspěvek jsou v části „Příplatky“. Potom klepni sem.'],
+  ['settings', '.rates label', 'Vyplň svou smlouvu', 'Musíš tady vybrat SVŮJ typ smlouvy, napsat svou mzdu a od kdy platí. Jinak ti výplatu nespočítá správně.'],
+  ['settings', '.save', 'Zkontroluj a ulož', 'Zaškrtni, co pro tebe platí (prohlášení k dani, student). V části „Příplatky“ nastav, co dostáváš ty. Potom klepni sem.'],
   ['shifts', '.add', 'Nová směna', 'Tady zapíšeš datum, od a do. Klepnutím na zapsanou směnu ji upravíš nebo smažeš.'],
   ['shifts', '.hero', 'Kolik máš', 'Čistě celkem za vybraný měsíc. Proužek ukazuje, jak blízko jsi limitu u dohody.'],
   ['shifts', '.month', 'Měsíce', 'Šipkami listuješ po měsících, nebo měsíc vybereš uprostřed.'],
