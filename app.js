@@ -322,7 +322,7 @@ function settingsView() {
     h('label', { className: 'check' }, auto, 'Po uložení směny vytvořit zálohu sama'),
     data.lastBackup && h('p', { className: 'muted' }, 'Poslední záloha ' + new Date(data.lastBackup).toLocaleDateString('cs-CZ')),
     h('div', { className: 'cols backup-box' },
-      h('button', { disabled: !!error, onclick: backup }, 'Zálohovat'),
+      h('button', { disabled: !!error, onclick: () => backup() }, 'Zálohovat'),
       h('button', { onclick: () => file.click() }, 'Obnovit ze zálohy')),
     file,
   ];
