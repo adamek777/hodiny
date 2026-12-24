@@ -617,10 +617,16 @@ async function restore(event) {
   draft = null;
   let next;
   try { next = parseBackup(await file.text()); } catch (e) { return alert(e.message); }
+  // a file that holds only shifts leaves the settings alone
+  if (!next.settings.rates.length) next.settings = data.settings;
   // with an account, restoring only adds: replacing would delete shifts on the other devices too
   if (linkedBefore() && !error) {
     if (!confirm(`Přidat ze zálohy ${next.shifts.length} směn k současným? Stejné směny se přepíšou.`)) return;
-    const merge = d => ({ ...d, settings: next.settings, shifts: [...new Map([...d.shifts, ...next.shifts].map(s => [s.id, s])).values()] });
+    // the same day and times already typed in by hand count as the same shift
+    const when = s => s.date + s.from + s.to;
+    const coming = new Set(next.shifts.map(when));
+    const merge = d => ({ ...d, settings: next.settings.rates.length ? next.settings : d.settings,
+      shifts: [...new Map([...d.shifts.filter(s => !coming.has(when(s))), ...next.shifts].map(s => [s.id, s])).values()] });
     if (persist(merge)) go('shifts');
     return;
   }
