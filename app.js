@@ -471,7 +471,7 @@ const SEEN = 'hodiny.tutorial';
 const STEPS = [
   [null, null, 'Vítej v Hodinách', 'Zapíšeš si směny a aplikace spočítá hrubou a čistou mzdu. Zápisy zůstávají v telefonu. Když si v Nastavení založíš účet, budou i v počítači.'],
   [null, null, 'Dej si ji na plochu', 'iPhone: v Safari klepni na Sdílet → Přidat na plochu. Android: v Chromu klepni na ⋮ → Přidat na plochu. Zapisuj pak už jen v aplikaci z plochy.'],
-  ['settings', '.rates', 'Smlouva a mzda', 'Vyber typ smlouvy, napiš částku a od kdy platí. Když se to změní, přidej nový řádek.'],
+  ['settings', '.rates label', 'Smlouva a mzda', 'Vyber typ smlouvy, napiš částku a od kdy platí. Když se to změní, přidej nový řádek.'],
   ['settings', '.save', 'Ulož nastavení', 'Zaškrtni, co pro tebe platí. Příplatky a příspěvek jsou v části „Příplatky“. Potom klepni sem.'],
   ['shifts', '.add', 'Nová směna', 'Tady zapíšeš datum, od a do. Klepnutím na zapsanou směnu ji upravíš nebo smažeš.'],
   ['shifts', '.hero', 'Kolik máš', 'Čistě celkem za vybraný měsíc. Proužek ukazuje, jak blízko jsi limitu u dohody.'],
@@ -517,9 +517,14 @@ function point(selector) {
   const arrow = bubble.firstElementChild;
   const part = target?.closest('details');
   if (part) part.open = true;
-  // a tall target goes to the top, so the bubble fits under it
-  target?.scrollIntoView({ block: target.offsetHeight > innerHeight / 5 ? 'start' : 'center' });
-  const r = target?.getBoundingClientRect();
+  target?.scrollIntoView({ block: 'center' });
+  let r = target?.getBoundingClientRect();
+  // no room under or above it: move the target to the top, so the bubble fits below
+  const room = bubble.offsetHeight + 18;
+  if (r && r.bottom + room > innerHeight && r.top < room) {
+    scrollBy(0, r.top - 12);
+    r = target.getBoundingClientRect();
+  }
   const pad = 6, gap = 18, height = bubble.offsetHeight;
   spot.classList.toggle('none', !r);
   Object.assign(spot.style, r
