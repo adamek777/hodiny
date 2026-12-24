@@ -127,27 +127,43 @@ function paintAccount(box = $('account')) {
       h('button', { onclick: () => cloud.signOut() }, 'Odhlásit'));
     return;
   }
-  const email = input({ type: 'email', autocomplete: 'username' });
-  const password = input({ type: 'password', autocomplete: 'current-password' });
+  // the password field lives in its own window: next to the wage field, the browser took that for a user name
+  box.replaceChildren(
+    h('p', { className: 'muted' }, 'Účet je dobrovolný. Se stejným účtem uvidíš směny v telefonu i v počítači. Uložená data může vidět i správce aplikace.'),
+    h('button', { onclick: openLogin }, 'Přihlásit nebo vytvořit účet'));
+}
+
+function openLogin() {
+  const email = input({ type: 'email', name: 'email', autocomplete: 'username' });
+  const password = input({ type: 'password', name: 'password', autocomplete: 'current-password' });
   const problem = h('p', { className: 'warn', role: 'alert' });
-  const run = async (action, done = '') => {
+  const run = async (action, done) => {
     problem.textContent = '';
     try {
       await action();
-      problem.textContent = done;
+      if (done) return problem.textContent = done;
+      dialog.close();
+      render(); // the account's settings may already be here
     } catch (e) {
       problem.textContent = AUTH_ERRORS[e.code] ?? 'Nepovedlo se to. Zkus to znovu.';
     }
   };
-  box.replaceChildren(
-    h('p', { className: 'muted' }, 'Účet je dobrovolný. Se stejným účtem uvidíš směny v telefonu i v počítači. Uložená data může vidět i správce aplikace.'),
-    field('E-mail', email),
-    field('Heslo', password),
-    h('button', { className: 'primary', onclick: () => run(() => cloud.signIn(email.value.trim(), password.value)) }, 'Přihlásit'),
-    h('div', { className: 'cols account-more' },
-      h('button', { onclick: () => run(() => cloud.register(email.value.trim(), password.value)) }, 'Vytvořit účet'),
-      h('button', { onclick: () => run(() => cloud.reset(email.value.trim()), 'Poslali jsme e-mail na změnu hesla. Koukni i do spamu.') }, 'Zapomenuté heslo')),
-    problem);
+  const signIn = event => {
+    event.preventDefault();
+    run(() => cloud.signIn(email.value.trim(), password.value));
+  };
+  dialog.replaceChildren(
+    h('h1', {}, 'Účet'),
+    h('form', { onsubmit: signIn, noValidate: true },
+      field('E-mail', email),
+      field('Heslo', password),
+      h('button', { className: 'primary', type: 'submit' }, 'Přihlásit'),
+      h('div', { className: 'cols account-more' },
+        h('button', { type: 'button', onclick: () => run(() => cloud.register(email.value.trim(), password.value)) }, 'Vytvořit účet'),
+        h('button', { type: 'button', onclick: () => run(() => cloud.reset(email.value.trim()), 'Poslali jsme e-mail na změnu hesla. Koukni i do spamu.') }, 'Zapomenuté heslo')),
+      problem,
+      h('button', { type: 'button', onclick: () => dialog.close() }, 'Zavřít')));
+  dialog.showModal();
 }
 
 // pick up what another open copy saved; an open form is left alone
