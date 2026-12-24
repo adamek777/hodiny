@@ -68,7 +68,7 @@ function go(to) {
 
 function render() {
   for (const b of $('nav').children) b.ariaCurrent = b.dataset.tab === tab ? 'page' : null;
-  main.replaceChildren(...[banners(), { shifts: shiftsView, year: yearView, settings: settingsView }[tab]()].flat(Infinity).filter(Boolean), h('footer', { className: 'credit' }, 'Vytvořil Aďoš Páňoš'));
+  main.replaceChildren(...[banners(), { shifts: shiftsView, year: yearView, settings: settingsView }[tab]()].flat(Infinity).filter(Boolean), h('footer', { className: 'credit' }, 'Vytvořil Adam Pánek'));
 }
 
 function banners() {
