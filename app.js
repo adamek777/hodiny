@@ -227,7 +227,7 @@ function go(to) {
 function render() {
   remember({ tab, month, day: today() });
   for (const b of $('nav').children) b.ariaCurrent = b.dataset.tab === tab ? 'page' : null;
-  main.replaceChildren(...[banners(), { shifts: shiftsView, year: yearView, settings: settingsView }[tab]()].flat(Infinity).filter(Boolean), h('footer', { className: 'credit' }, 'Vytvořil Adam Pánek'));
+  main.replaceChildren(...[banners(), { shifts: shiftsView, year: yearView, settings: settingsView }[tab]()].flat(Infinity).filter(Boolean), ...(tab === 'settings' ? [h('footer', { className: 'credit' }, 'Vytvořil Adam Pánek')] : []));
   paintAccount();
 }
 
